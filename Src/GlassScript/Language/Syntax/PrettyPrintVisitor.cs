@@ -62,13 +62,35 @@ namespace GlassScript.Language.Syntax
         protected override void VisitAssignment(BinaryExpression expression)
         {
             WriteHeader("Assignment", expression, expression.Operator.ToString());
-            Indent(() => { Visit(expression.Left); Visit(expression.Right); });
+            Indent(() =>
+            {
+                WriteLine("Target:");
+                Indent(() =>
+                {
+                    if (expression.Left is IdentifierExpression id)
+                    {
+                        WriteHeader("Variable Reference", id, id.Identifier);
+                    }
+                    else
+                    {
+                        Visit(expression.Left);
+                    }
+                });
+                WriteLine("Value:");
+                Indent(() => Visit(expression.Right));
+            });
         }
 
         protected override void VisitBitwise(BinaryExpression expression)
         {
             WriteHeader("Bitwise", expression, expression.Operator.ToString());
-            Indent(() => { Visit(expression.Left); Visit(expression.Right); });
+            Indent(() =>
+            {
+                WriteLine("Left:");
+                Indent(() => Visit(expression.Left));
+                WriteLine("Right:");
+                Indent(() => Visit(expression.Right));
+            });
         }
 
         protected override void VisitBlock(BlockStatement statement)
@@ -86,6 +108,11 @@ namespace GlassScript.Language.Syntax
                         {
                             Indent(() => Visit(ret.Value));
                         }
+                    }
+                    else if (child.Catagory == SyntaxCatagory.Expression)
+                    {
+                        WriteLine("Expression Statement:");
+                        Indent(() => Visit(child as Expression));
                     }
                     else
                     {
@@ -190,7 +217,7 @@ namespace GlassScript.Language.Syntax
                 if (statement.ElseStatement != null)
                 {
                     WriteLine("Else:");
-                    Indent(() => Visit(statement.ElseStatement));
+                    Indent(() => Visit(statement.ElseStatement.Body));
                 }
             });
         }
@@ -210,7 +237,13 @@ namespace GlassScript.Language.Syntax
         protected override void VisitLogical(BinaryExpression expression)
         {
             WriteHeader("Logical", expression, expression.Operator.ToString());
-            Indent(() => { Visit(expression.Left); Visit(expression.Right); });
+            Indent(() =>
+            {
+                WriteLine("Left:");
+                Indent(() => Visit(expression.Left));
+                WriteLine("Right:");
+                Indent(() => Visit(expression.Right));
+            });
         }
 
         protected override void VisitMethod(MethodDeclaration methodDeclaration)

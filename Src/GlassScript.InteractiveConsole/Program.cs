@@ -7,6 +7,7 @@ using GlassScript.Language;
 using GlassScript.Language.Lexer;
 using GlassScript.Language.Parser;
 using GlassScript.Language.Syntax;
+using GlassScript.Language.Analysis;
 
 namespace GlassScript.InteractiveConsole
 {
@@ -57,6 +58,20 @@ namespace GlassScript.InteractiveConsole
                         var visitor = new PrettyPrintVisitor();
                         visitor.Visit(ast);
                         Console.WriteLine(visitor.ToString());
+
+                        // Generate Soufflé Datalog facts
+                        var factGen = new DataLogFactGenerator();
+                        var facts = factGen.Generate(ast);
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine("Soufflé facts:");
+                        Console.WriteLine(facts);
+
+                        // Generate GraphViz DOT for CFG
+                        var dotGen = new GraphVizCfgGenerator();
+                        var dot = dotGen.Generate(ast);
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine("GraphViz CFG (DOT):");
+                        Console.WriteLine(dot);
                     }
                 }
 

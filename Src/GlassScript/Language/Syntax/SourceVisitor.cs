@@ -48,6 +48,7 @@ namespace GlassScript.Language.Syntax
                     VisitArithmetic(expression);
                     break;
 
+                case BinaryOperator.Assign:
                 case BinaryOperator.AddAssign:
                 case BinaryOperator.AndAssign:
                 case BinaryOperator.DivAssign:
