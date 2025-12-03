@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -15,8 +16,193 @@ namespace GlassScript.InteractiveConsole
     {
         private static void Main(string[] args)
         {
+            // Parse command-line arguments
+            var options = ParseArguments(args);
+            
+            if (options.ShowHelp)
+            {
+                ShowHelp();
+                return;
+            }
+            
+            if (options.InputFile != null)
+            {
+                // File mode
+                CompileFile(options);
+            }
+            else
+            {
+                // Interactive REPL mode
+                RunRepl();
+            }
+        }
+
+        private static CommandLineOptions ParseArguments(string[] args)
+        {
+            var options = new CommandLineOptions();
+            
+            for (int i = 0; i < args.Length; i++)
+            {
+                var arg = args[i];
+                
+                if (arg == "-v" || arg == "--verbose")
+                {
+                    options.Verbose = true;
+                }
+                else if (arg == "-o" || arg == "--output")
+                {
+                    if (i + 1 < args.Length)
+                    {
+                        options.OutputDirectory = args[++i];
+                    }
+                    else
+                    {
+                        Console.Error.WriteLine("Error: -o/--output requires a directory path");
+                        options.ShowHelp = true;
+                    }
+                }
+                else if (arg == "-h" || arg == "--help")
+                {
+                    options.ShowHelp = true;
+                }
+                else if (!arg.StartsWith("-"))
+                {
+                    options.InputFile = arg;
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Error: Unknown option '{arg}'");
+                    options.ShowHelp = true;
+                }
+            }
+            
+            return options;
+        }
+
+        private static void ShowHelp()
+        {
+            Console.WriteLine("GlassScript Compiler");
+            Console.WriteLine();
+            Console.WriteLine("Usage: GlassScript.InteractiveConsole.exe [options] [file]");
+            Console.WriteLine();
+            Console.WriteLine("Options:");
+            Console.WriteLine("  -v, --verbose         Print tokens during compilation");
+            Console.WriteLine("  -o, --output <dir>    Output directory for generated files (default: same as input)");
+            Console.WriteLine("  -h, --help            Show this help message");
+            Console.WriteLine();
+            Console.WriteLine("If no file is specified, starts interactive REPL mode.");
+        }
+
+        private static void CompileFile(CommandLineOptions options)
+        {
+            if (!File.Exists(options.InputFile))
+            {
+                Console.Error.WriteLine($"Error: File not found '{options.InputFile}'");
+                return;
+            }
+            
             GlassScriptLexer lexer = new GlassScriptLexer();
             GlassScriptParser parser = new GlassScriptParser(lexer.ErrorSink);
+            
+            // Read source file
+            string sourceText = File.ReadAllText(options.InputFile);
+            var sourceCode = new SourceCode(sourceText);
+            var tokens = lexer.LexFile(sourceCode).ToArray();
+            
+            // Verbose: print tokens
+            if (options.Verbose)
+            {
+                Console.WriteLine("=== TOKENS ===");
+                foreach (var token in tokens)
+                {
+                    Console.WriteLine($"{token.Kind} ( \"{token.Value}\" )");
+                }
+                Console.WriteLine();
+            }
+            
+            // Check for lexer errors
+            if (lexer.ErrorSink.Count() > 0)
+            {
+                foreach (var error in lexer.ErrorSink)
+                {
+                    WriteError(error);
+                }
+                return;
+            }
+            
+            // Parse
+            var ast = parser.ParseFile(sourceCode, tokens, GlassScriptParserOptions.OptionalSemicolons);
+            
+            // Check for parser errors
+            if (lexer.ErrorSink.Count() > 0)
+            {
+                foreach (var error in lexer.ErrorSink)
+                {
+                    WriteError(error);
+                }
+                return;
+            }
+            
+            if (ast == null)
+            {
+                Console.Error.WriteLine("Error: Failed to parse file");
+                return;
+            }
+            
+            // Determine output directory and base filename
+            string outputDir = options.OutputDirectory ?? Path.GetDirectoryName(Path.GetFullPath(options.InputFile));
+            string baseName = Path.GetFileNameWithoutExtension(options.InputFile);
+            
+            if (!Directory.Exists(outputDir))
+            {
+                Directory.CreateDirectory(outputDir);
+            }
+            
+            // Generate all outputs
+            Console.WriteLine($"Compiling '{options.InputFile}'...");
+            
+            // Generate CFG Datalog facts
+            var factGen = new DataLogFactGenerator();
+            var facts = factGen.Generate(ast);
+            string cfgFactsFile = Path.Combine(outputDir, baseName + "_cfg.dl");
+            File.WriteAllText(cfgFactsFile, facts);
+            Console.WriteLine($"  Generated CFG facts: {cfgFactsFile}");
+            
+            // Generate structural Datalog facts
+            var structuralGen = new StructuralDatalogGenerator();
+            var structuralFacts = structuralGen.Generate(ast);
+            string structuralFactsFile = Path.Combine(outputDir, baseName + "_structural.dl");
+            File.WriteAllText(structuralFactsFile, structuralFacts);
+            Console.WriteLine($"  Generated structural facts: {structuralFactsFile}");
+            
+            // Generate complete Datalog analysis program
+            var analysisRunner = new DatalogAnalysisRunner();
+            var completeProgram = analysisRunner.GenerateCompleteProgram(ast);
+            string analysisFile = Path.Combine(outputDir, baseName + "_analysis.dl");
+            File.WriteAllText(analysisFile, completeProgram);
+            Console.WriteLine($"  Generated analysis program: {analysisFile}");
+            
+            // Generate GraphViz DOT
+            var dotGen = new GraphVizCfgGenerator();
+            var dot = dotGen.Generate(ast);
+            string dotFile = Path.Combine(outputDir, baseName + "_cfg.dot");
+            File.WriteAllText(dotFile, dot);
+            Console.WriteLine($"  Generated GraphViz DOT: {dotFile}");
+            
+            Console.WriteLine();
+            Console.WriteLine("Compilation successful!");
+            Console.WriteLine();
+            Console.WriteLine(analysisRunner.GenerateUsageInstructions());
+        }
+
+        private static void RunRepl()
+        {
+            GlassScriptLexer lexer = new GlassScriptLexer();
+            GlassScriptParser parser = new GlassScriptParser(lexer.ErrorSink);
+
+            Console.WriteLine("GlassScript Interactive REPL");
+            Console.WriteLine("Type code to analyze (Ctrl+C to exit)");
+            Console.WriteLine();
 
             while (true)
             {
@@ -24,12 +210,6 @@ namespace GlassScript.InteractiveConsole
                 var program = Console.ReadLine();
                 var sourceCode = new SourceCode(program);
                 var tokens = lexer.LexFile(sourceCode).ToArray();
-
-                // For debug purposes, print out the tokens
-                //foreach (var token in tokens)
-                //{
-                //    Console.WriteLine($"{token.Kind} ( \"{token.Value}\" ) ");
-                //}
 
                 if (lexer.ErrorSink.Count() > 0)
                 {
@@ -124,5 +304,13 @@ namespace GlassScript.InteractiveConsole
             }
             Console.ForegroundColor = ConsoleColor.Gray;
         }
+    }
+
+    internal class CommandLineOptions
+    {
+        public bool Verbose { get; set; }
+        public string OutputDirectory { get; set; }
+        public string InputFile { get; set; }
+        public bool ShowHelp { get; set; }
     }
 }

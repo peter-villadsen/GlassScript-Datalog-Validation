@@ -1,0 +1,258 @@
+// ========================================
+// GlassScript Datalog Analysis Rules
+// ========================================
+
+// Input Facts
+// -----------
+.decl node(n:symbol, kind:symbol, startLine:number, startCol:number, endLine:number, endCol:number)
+.decl edge(from:symbol, to:symbol)
+.decl def(var:symbol, n:symbol)
+.decl use(var:symbol, n:symbol)
+.decl param(var:symbol, n:symbol)
+.decl ret(n:symbol)
+.decl function(n:symbol, className:symbol, methodName:symbol)
+.decl call(callSite:symbol, targetMethodName:symbol)
+
+// Derived Relations
+// -----------------
+
+// Call Graph
+// ----------
+.decl callEdge(callSite:symbol, targetFunction:symbol)
+
+// Resolve call edges by matching method names
+callEdge(callSite, targetFunc) :-
+    call(callSite, methodName),
+    function(targetFunc, _, methodName).
+
+// CFG Reachability: which nodes are reachable from entry points
+.decl reachable(n:symbol)
+.decl entryPoint(n:symbol)
+
+// Entry points are method declarations and standalone blocks
+entryPoint(n) :- node(n, "MethodDeclaration", _, _, _, _).
+entryPoint(n) :- node(n, "ConstructorDeclaration", _, _, _, _).
+entryPoint(n) :- node(n, "SourceDocument", _, _, _, _).
+
+// A node is reachable if it's an entry point or reachable from a reachable node
+reachable(n) :- entryPoint(n).
+reachable(to) :- reachable(from), edge(from, to).
+
+// Function Reachability
+// A function is reachable if it contains a reachable call site that targets it
+.decl reachableFunction(func:symbol)
+
+// Functions in Global scope or entry methods are reachable
+reachableFunction(func) :- function(func, "Global", _).
+reachableFunction(func) :- function(func, _, "main").
+
+// A function is reachable if called from a reachable call site
+reachableFunction(targetFunc) :-
+    reachable(callSite),
+    callEdge(callSite, targetFunc).
+
+// Reaching Definitions Analysis
+// Computes which definitions reach which program points
+.decl reaches(var:symbol, defNode:symbol, atNode:symbol)
+
+// A definition reaches itself
+reaches(var, defNode, defNode) :- def(var, defNode).
+
+// A parameter definition reaches its declaration point
+reaches(var, paramNode, paramNode) :- param(var, paramNode).
+
+// A definition reaches a successor node if there's an edge and no redefinition
+reaches(var, defNode, to) :-
+    reaches(var, defNode, from),
+    edge(from, to),
+    !def(var, to).
+
+// Live Variable Analysis
+// A variable is live at a point if its value may be used later
+.decl liveAfter(var:symbol, n:symbol)
+.decl liveBefore(var:symbol, n:symbol)
+
+// A variable is live after a node if it's used at a successor
+liveAfter(var, n) :- edge(n, succ), use(var, succ).
+
+// A variable is live after a node if it's live before a successor and not redefined at successor
+liveAfter(var, n) :-
+    edge(n, succ),
+    liveBefore(var, succ),
+    !def(var, succ).
+
+// A variable is live before a node if it's used at that node
+liveBefore(var, n) :- use(var, n).
+
+// A variable is live before a node if it's live after and not defined at that node
+liveBefore(var, n) :-
+    liveAfter(var, n),
+    !def(var, n).
+
+// Dead Store Detection
+// ---------------------
+.decl unneededAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+// An assignment is unneeded if the variable is not live after the definition
+unneededAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !liveAfter(var, defNode),
+    !param(var, defNode),  // exclude parameters
+    node(defNode, _, line, col, _, _).
+
+// Killed Definitions
+// A definition is killed if it's overwritten before any use
+.decl killedDef(var:symbol, defNode:symbol, killerNode:symbol)
+
+// A def is killed if all paths from it lead to another def before any use
+killedDef(var, defNode, killerNode) :-
+    def(var, defNode),
+    reaches(var, defNode, killerNode),
+    def(var, killerNode),
+    defNode != killerNode,
+    !usesBetween(var, defNode, killerNode).
+
+// Helper: checks if a variable is used between two nodes
+.decl usesBetween(var:symbol, fromNode:symbol, toNode:symbol)
+usesBetween(var, from, to) :-
+    reaches(var, from, useNode),
+    use(var, useNode),
+    pathExists(from, useNode, to).
+
+// Helper: path exists from 'from' through 'via' to 'to'
+.decl pathExists(from:symbol, via:symbol, to:symbol)
+pathExists(from, via, to) :-
+    edge(from, via),
+    reaches(_, from, to),
+    reaches(_, via, to).
+
+// Redundant Assignment Detection
+// An assignment that's always overwritten before being used
+.decl redundantAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+redundantAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !param(var, defNode),
+    alwaysKilledBeforeUse(var, defNode),
+    node(defNode, _, line, col, _, _).
+
+// A definition is always killed before use if it never reaches any use
+.decl alwaysKilledBeforeUse(var:symbol, defNode:symbol)
+alwaysKilledBeforeUse(var, defNode) :-
+    def(var, defNode),
+    !defReachesUse(var, defNode).
+
+.decl defReachesUse(var:symbol, defNode:symbol)
+defReachesUse(var, defNode) :-
+    reaches(var, defNode, useNode),
+    use(var, useNode).
+
+// Unconsumed Assignment Detection
+// Assignment where the variable is NEVER used in the entire program
+.decl unconsumedAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+// Helper: track which variables are ever used
+.decl varEverUsed(var:symbol)
+varEverUsed(var) :- use(var, _).
+
+// An assignment is unconsumed if the variable is never used anywhere
+unconsumedAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !param(var, defNode),  // exclude parameters
+    !varEverUsed(var),     // variable is NEVER used
+    reachable(defNode),    // only report reachable code
+    node(defNode, _, line, col, _, _).
+
+// Helper: variables that are written but never read (waste of computation)
+.decl writeOnlyVariable(var:symbol)
+writeOnlyVariable(var) :-
+    def(var, _),
+    !varEverUsed(var),
+    !param(var, _).
+
+// Unreachable Code Detection
+// ---------------------------
+.decl unreachableNode(n:symbol, kind:symbol, line:number, col:number)
+
+unreachableNode(n, kind, line, col) :-
+    node(n, kind, line, col, _, _),
+    !reachable(n),
+    kind != "SourceDocument",  // Don't report root
+    kind != "ParameterDeclaration".  // Parameters are metadata
+
+// Code After Return Detection
+// Statements that follow a return in the same block
+.decl codeAfterReturn(n:symbol, kind:symbol, line:number, col:number, returnLine:number)
+
+codeAfterReturn(n, kind, line, col, retLine) :-
+    ret(retNode),
+    node(retNode, "ReturnStatement", retLine, _, _, _),
+    edge(retNode, n),
+    node(n, kind, line, col, _, _),
+    !node(n, "BlockStatement", _, _, _, _),  // Don't report block wrappers
+    line > retLine.
+
+// Dead Function Detection
+// Functions that are never called
+.decl deadFunction(func:symbol, className:symbol, methodName:symbol)
+
+deadFunction(func, className, methodName) :-
+    function(func, className, methodName),
+    !reachableFunction(func),
+    className != "Global",  // Don't report global functions
+    methodName != "main".
+
+// Output Relations
+// ----------------
+.output unneededAssignment
+.output redundantAssignment
+.output unconsumedAssignment
+.output writeOnlyVariable
+.output unreachableNode
+.output codeAfterReturn
+.output deadFunction
+.output reachableFunction
+.output callEdge
+.output reachable
+.output reaches
+.output liveAfter
+.output liveBefore
+
+
+
+// ========================================
+// Facts (from source code)
+// ========================================
+
+node("Global.test.0", "MethodDeclaration", 1, 0, 7, 0).
+function("Global.test.0", "Global", "test").
+node("Global.test.1", "BlockStatement", 1, 12, 7, 0).
+edge("Global.test.0", "Global.test.1").
+node("Global.test.2", "VariableDeclaration", 2, 4, 2, 17).
+edge("Global.test.1", "Global.test.2").
+def("a", "Global.test.2").
+node("Global.test.3", "ConstantExpression", 2, 12, 2, 16).
+edge("Global.test.2", "Global.test.3").
+node("Global.test.4", "VariableDeclaration", 3, 4, 3, 18).
+edge("Global.test.2", "Global.test.4").
+def("b", "Global.test.4").
+node("Global.test.5", "ConstantExpression", 3, 12, 3, 17).
+edge("Global.test.4", "Global.test.5").
+node("Global.test.6", "VariableDeclaration", 4, 4, 4, 24).
+edge("Global.test.4", "Global.test.6").
+def("result", "Global.test.6").
+node("Global.test.7", "BinaryExpression", 4, 17, 4, 24).
+edge("Global.test.6", "Global.test.7").
+node("Global.test.8", "IdentifierExpression", 4, 17, 4, 18).
+use("a", "Global.test.8").
+node("Global.test.9", "IdentifierExpression", 4, 22, 4, 23).
+use("b", "Global.test.9").
+node("Global.test.10", "VariableDeclaration", 5, 4, 5, 25).
+edge("Global.test.6", "Global.test.10").
+def("result2", "Global.test.10").
+node("Global.test.11", "BinaryExpression", 5, 18, 5, 25).
+edge("Global.test.10", "Global.test.11").
+node("Global.test.12", "IdentifierExpression", 5, 18, 5, 19).
+use("a", "Global.test.12").
+node("Global.test.13", "IdentifierExpression", 5, 23, 5, 24).
+use("b", "Global.test.13").

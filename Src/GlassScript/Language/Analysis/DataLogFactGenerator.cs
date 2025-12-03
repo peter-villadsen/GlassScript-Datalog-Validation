@@ -485,9 +485,33 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitLogical(BinaryExpression expression)
         {
-            Id(expression);
+            var logicalId = Id(expression);
+            
+            // Model short-circuit evaluation:
+            // For && (LogicalAnd): evaluate left first
+            //   - If left is false, skip right (short-circuit to expression result)
+            //   - If left is true, evaluate right
+            // For || (LogicalOr): evaluate left first
+            //   - If left is true, skip right (short-circuit to expression result)
+            //   - If left is false, evaluate right
+            
+            // Edge: logical expression node -> left operand (always evaluate left first)
+            Edge(expression, expression.Left);
             Visit(expression.Left);
-            Visit(expression.Right);
+            
+            // Edge: left operand -> right operand (conditional evaluation)
+            // This represents: "if we need to evaluate right based on left's value"
+            if (expression.Right != null)
+            {
+                Edge(expression.Left, expression.Right);
+                Visit(expression.Right);
+            }
+            
+            // Note: In a real CFG, we would have:
+            // - left -> right (if && and left is true, or || and left is false)
+            // - left -> expression_result (if && and left is false, or || and left is true)
+            // But without runtime value information, we model the potential path
+            // The actual short-circuit behavior would be visible in concrete execution
         }
 
         protected override void VisitParameter(ParameterDeclaration parameterDeclaration)

@@ -1,0 +1,24 @@
+// ========================================
+// Structural Datalog Facts
+// Represents the static AST structure
+// Uses structured IDs for separate compilation
+// ========================================
+
+func("Global.test.0", "null", "test", "Object").
+block("Global.test.1", "Global.test.0").
+varDecl("Global.test.2", "Global.test.1", "a", "GlassScriptObject").
+boolLiteral("Global.test.3", "Global.test.2", true).
+varDecl("Global.test.4", "Global.test.1", "b", "GlassScriptObject").
+boolLiteral("Global.test.5", "Global.test.4", false).
+varDecl("Global.test.6", "Global.test.1", "result", "GlassScriptObject").
+logical("Global.test.7", "Global.test.6", "LogicalAnd").
+leftOperand("Global.test.8", "Global.test.7").
+identifier("Global.test.8", "Global.test.7", "a").
+rightOperand("Global.test.9", "Global.test.7").
+identifier("Global.test.9", "Global.test.7", "b").
+varDecl("Global.test.10", "Global.test.1", "result2", "GlassScriptObject").
+logical("Global.test.11", "Global.test.10", "LogicalOr").
+leftOperand("Global.test.12", "Global.test.11").
+identifier("Global.test.12", "Global.test.11", "a").
+rightOperand("Global.test.13", "Global.test.11").
+identifier("Global.test.13", "Global.test.11", "b").
