@@ -366,10 +366,17 @@ namespace GlassScript.Language.Analysis
                 Append($"call(\"{id}\", \"{targetName}\").\n");
             }
             
+            // Model evaluation order: method_call -> reference -> arg1 -> arg2 -> ... -> argN
+            Edge(expression, expression.Reference);
             Visit(expression.Reference);
+            
+            // Arguments evaluated left-to-right
+            SyntaxNode prev = expression.Reference;
             foreach (var arg in expression.Arguments)
             {
+                Edge(prev, arg);
                 Visit(arg);
+                prev = arg;
             }
         }
 
@@ -385,10 +392,18 @@ namespace GlassScript.Language.Analysis
         protected override void VisitNew(NewExpression expression)
         {
             var id = Id(expression);
+            
+            // Model evaluation order: new -> type_reference -> arg1 -> arg2 -> ...
+            Edge(expression, expression.Reference);
             Visit(expression.Reference);
+            
+            // Constructor arguments evaluated left-to-right
+            SyntaxNode prev = expression.Reference;
             foreach (var a in expression.Arguments)
             {
+                Edge(prev, a);
                 Visit(a);
+                prev = a;
             }
         }
 
@@ -410,23 +425,50 @@ namespace GlassScript.Language.Analysis
         // Implement remaining abstract methods with minimal traversal/facts
         protected override void VisitArithmetic(BinaryExpression expression)
         {
-            Id(expression);
+            var exprId = Id(expression);
+            
+            // Model left-to-right evaluation: expression -> left -> right
+            Edge(expression, expression.Left);
             Visit(expression.Left);
-            Visit(expression.Right);
+            
+            if (expression.Right != null)
+            {
+                Edge(expression.Left, expression.Right);
+                Visit(expression.Right);
+            }
         }
 
         protected override void VisitArrayAccess(ArrayAccessExpression expression)
         {
-            Id(expression);
+            var id = Id(expression);
+            
+            // Model evaluation order: array_access -> reference -> index1 -> index2 -> ...
+            Edge(expression, expression.Reference);
             Visit(expression.Reference);
-            foreach (var arg in expression.Arguments) Visit(arg);
+            
+            // Indices evaluated left-to-right
+            SyntaxNode prev = expression.Reference;
+            foreach (var arg in expression.Arguments)
+            {
+                Edge(prev, arg);
+                Visit(arg);
+                prev = arg;
+            }
         }
 
         protected override void VisitBitwise(BinaryExpression expression)
         {
-            Id(expression);
+            var exprId = Id(expression);
+            
+            // Model left-to-right evaluation: expression -> left -> right
+            Edge(expression, expression.Left);
             Visit(expression.Left);
-            Visit(expression.Right);
+            
+            if (expression.Right != null)
+            {
+                Edge(expression.Left, expression.Right);
+                Visit(expression.Right);
+            }
         }
 
         protected override void VisitClass(ClassDeclaration classDeclaration)
@@ -528,8 +570,14 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitUnary(UnaryExpression expression)
         {
-            Id(expression);
-            Visit(expression.Argument);
+            var id = Id(expression);
+            
+            // Unary operators evaluate their argument
+            if (expression.Argument != null)
+            {
+                Edge(expression, expression.Argument);
+                Visit(expression.Argument);
+            }
         }
     }
 }
