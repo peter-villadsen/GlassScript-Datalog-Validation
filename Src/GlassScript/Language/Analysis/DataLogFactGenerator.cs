@@ -7,42 +7,79 @@ using GlassScript.Language.Syntax;
 namespace GlassScript.Language.Analysis
 {
     // Generates Soufflé Datalog facts for control-flow graphs and reaching definitions.
-    // Facts:
-    //   node(N, Kind, StartLine, StartCol, EndLine, EndCol).
-    //   edge(FromN, ToN).
-    //   def(Var, N).
-    //   use(Var, N).
-    //   param(Var, N).
-    //   ret(N).  // return statement node
-    // The IDs (N) are stable within a single generation run.
+    // Facts use structured IDs for separate compilation support:
+    //   node(Id, Kind, StartLine, StartCol, EndLine, EndCol) where Id = "ClassName.MethodName.LocalNum"
+    //   edge(FromId, ToId).
+    //   def(Var, Id).
+    //   use(Var, Id).
+    //   param(Var, Id).
+    //   ret(Id).
+    //   function(Id, ClassName, MethodName).  // function/method/constructor declaration
+    //   call(CallSiteId, TargetMethodName).   // method call site
+    // IDs are stable across separate compilations.
     public sealed class DataLogFactGenerator : SourceVisitor
     {
         private readonly StringBuilder _facts = new StringBuilder();
-        private int _nextId = 1;
-        private readonly Dictionary<SyntaxNode, int> _ids = new Dictionary<SyntaxNode, int>();
+        private readonly Dictionary<SyntaxNode, string> _ids = new Dictionary<SyntaxNode, string>();
 
         // Maintain a simple stack of the last node in the current sequence to connect edges.
-        private readonly Stack<int> _sequenceTail = new Stack<int>();
+        private readonly Stack<string> _sequenceTail = new Stack<string>();
+        
+        // Context for generating structured IDs
+        private string _currentClass = "Global";
+        private string _currentMethod = "";
+        private int _localCounter = 0;
+        
+        // Track lambda counter for synthetic names
+        private int _lambdaCounter = 0;
 
         public string Generate(SourceDocument doc)
         {
             _facts.Clear();
             _ids.Clear();
-            _nextId = 1;
             _sequenceTail.Clear();
+            _currentClass = "Global";
+            _currentMethod = "";
+            _localCounter = 0;
+            _lambdaCounter = 0;
 
             Visit(doc);
             return _facts.ToString();
         }
 
-        private int Id(SyntaxNode node)
+        private string Id(SyntaxNode node)
         {
-            if (node == null) return 0;
+            if (node == null) return "null";
             if (_ids.TryGetValue(node, out var id)) return id;
-            id = _nextId++;
+            
+            // Generate structured ID based on context
+            if (node is ClassDeclaration cls)
+            {
+                id = cls.Name;
+            }
+            else if (node is MethodDeclaration method)
+            {
+                id = $"{_currentClass}.{method.Name}.0";
+            }
+            else if (node is ConstructorDeclaration ctor)
+            {
+                id = $"{_currentClass}.{ctor.Name}.0";
+            }
+            else if (node is LambdaExpression)
+            {
+                _lambdaCounter++;
+                id = $"{_currentClass}.{_currentMethod}.lambda${_lambdaCounter}.0";
+            }
+            else
+            {
+                // Regular node within current method context
+                _localCounter++;
+                id = $"{_currentClass}.{_currentMethod}.{_localCounter}";
+            }
+            
             _ids[node] = id;
             var s = node.Span.Start; var e = node.Span.End;
-            Append($"node({id}, \"{node.Kind}\", {s.Line}, {s.Column}, {e.Line}, {e.Column}).\n");
+            Append($"node(\"{id}\", \"{node.Kind}\", {s.Line}, {s.Column}, {e.Line}, {e.Column}).\n");
             return id;
         }
 
@@ -51,7 +88,7 @@ namespace GlassScript.Language.Analysis
         private void Edge(SyntaxNode from, SyntaxNode to)
         {
             if (from == null || to == null) return;
-            Append($"edge({Id(from)}, {Id(to)}).\n");
+            Append($"edge(\"{Id(from)}\", \"{Id(to)}\").\n");
         }
 
         private void SeqConnect(SyntaxNode next)
@@ -60,9 +97,28 @@ namespace GlassScript.Language.Analysis
             if (_sequenceTail.Count > 0)
             {
                 var tail = _sequenceTail.Pop();
-                Append($"edge({tail}, {nextId}).\n");
+                Append($"edge(\"{tail}\", \"{nextId}\").\n");
             }
             _sequenceTail.Push(nextId);
+        }
+        
+        // Helper to extract method name from a call reference
+        private string ExtractMethodName(Expression reference)
+        {
+            if (reference is IdentifierExpression id)
+            {
+                return id.Identifier;
+            }
+            else if (reference is ReferenceExpression refExpr)
+            {
+                // For obj.method() calls, extract the method name (last part)
+                var lastPart = refExpr.References.LastOrDefault();
+                if (lastPart is IdentifierExpression lastId)
+                {
+                    return lastId.Identifier;
+                }
+            }
+            return null;
         }
 
         // Use base Visit(SyntaxNode) dispatch; no override needed.
@@ -77,7 +133,7 @@ namespace GlassScript.Language.Analysis
                 SeqConnect(child);
                 if (child is ReturnStatement ret)
                 {
-                    Append($"ret({Id(ret)}).\n");
+                    Append($"ret(\"{Id(ret)}\").\n");
                     if (ret.Value != null)
                     {
                         Edge(ret, ret.Value);
@@ -99,7 +155,7 @@ namespace GlassScript.Language.Analysis
         protected override void VisitVariable(VariableDeclaration variableDeclaration)
         {
             var id = Id(variableDeclaration);
-            Append($"def(\"{variableDeclaration.Name}\", {id}).\n");
+            Append($"def(\"{variableDeclaration.Name}\", \"{id}\").\n");
             if (variableDeclaration.Value != null)
             {
                 Edge(variableDeclaration, variableDeclaration.Value);
@@ -109,7 +165,7 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitIdentifier(IdentifierExpression expression)
         {
-            Append($"use(\"{expression.Identifier}\", {Id(expression)}).\n");
+            Append($"use(\"{expression.Identifier}\", \"{Id(expression)}\").\n");
         }
 
         protected override void VisitIf(IfStatement statement)
@@ -155,7 +211,7 @@ namespace GlassScript.Language.Analysis
                 Edge(statement, statement.Body);
                 Visit(statement.Body);
                 // loop back edge body -> while
-                Append($"edge({Id(statement.Body)}, {wId}).\n");
+                Append($"edge(\"{Id(statement.Body)}\", \"{wId}\").\n");
                 // do-while: predicate evaluated after body
                 if (statement.IsDoWhile)
                 {
@@ -215,16 +271,34 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitMethod(MethodDeclaration methodDeclaration)
         {
+            // Enter method context
+            var prevMethod = _currentMethod;
+            var prevCounter = _localCounter;
+            var prevLambdaCounter = _lambdaCounter;
+            
+            _currentMethod = methodDeclaration.Name;
+            _localCounter = 0;
+            _lambdaCounter = 0;
+            
             var mid = Id(methodDeclaration);
+            
+            // Emit function fact
+            Append($"function(\"{mid}\", \"{_currentClass}\", \"{methodDeclaration.Name}\").\n");
+            
             foreach (var p in methodDeclaration.Parameters)
             {
-                Append($"param(\"{p.Name}\", {mid}).\n");
+                Append($"param(\"{p.Name}\", \"{mid}\").\n");
             }
             if (methodDeclaration.Body != null)
             {
                 Edge(methodDeclaration, methodDeclaration.Body);
                 Visit(methodDeclaration.Body);
             }
+            
+            // Restore context
+            _currentMethod = prevMethod;
+            _localCounter = prevCounter;
+            _lambdaCounter = prevLambdaCounter;
         }
 
         // Note: Return statements are handled in VisitBlock for fact emission.
@@ -239,7 +313,7 @@ namespace GlassScript.Language.Analysis
                 // If target is an identifier, emit def at the assignment site
                 if (expression.Left is IdentifierExpression lid)
                 {
-                    Append($"def(\"{lid.Identifier}\", {assignId}).\n");
+                    Append($"def(\"{lid.Identifier}\", \"{assignId}\").\n");
                 }
                 Visit(expression.Left);
             }
@@ -259,20 +333,39 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitLambda(LambdaExpression expression)
         {
+            // Lambda gets its own nested context
+            var prevMethod = _currentMethod;
+            var prevCounter = _localCounter;
+            
             var id = Id(expression);
+            _currentMethod = id;  // Use the lambda ID as the method context
+            _localCounter = 0;
+            
             foreach (var p in expression.Parameters)
             {
-                Append($"param(\"{p.Name}\", {id}).\n");
+                Append($"param(\"{p.Name}\", \"{id}\").\n");
             }
             if (expression.Body != null)
             {
                 Visit(expression.Body);
             }
+            
+            // Restore context
+            _currentMethod = prevMethod;
+            _localCounter = prevCounter;
         }
 
         protected override void VisitMethodCall(MethodCallExpression expression)
         {
             var id = Id(expression);
+            
+            // Extract target method name and emit call fact
+            string targetName = ExtractMethodName(expression.Reference);
+            if (!string.IsNullOrEmpty(targetName))
+            {
+                Append($"call(\"{id}\", \"{targetName}\").\n");
+            }
+            
             Visit(expression.Reference);
             foreach (var arg in expression.Arguments)
             {
@@ -338,25 +431,50 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitClass(ClassDeclaration classDeclaration)
         {
+            // Enter class context
+            var prevClass = _currentClass;
+            _currentClass = classDeclaration.Name;
+            
             Id(classDeclaration);
             foreach (var f in classDeclaration.Fields) Visit(f);
             foreach (var c in classDeclaration.Constructors) Visit(c);
             foreach (var p in classDeclaration.Properties) Visit(p);
             foreach (var m in classDeclaration.Methods) Visit(m);
+            
+            // Restore context
+            _currentClass = prevClass;
         }
 
         protected override void VisitConstructor(ConstructorDeclaration constructorDeclaration)
         {
-            Id(constructorDeclaration);
+            // Enter constructor context
+            var prevMethod = _currentMethod;
+            var prevCounter = _localCounter;
+            var prevLambdaCounter = _lambdaCounter;
+            
+            _currentMethod = constructorDeclaration.Name;
+            _localCounter = 0;
+            _lambdaCounter = 0;
+            
+            var cid = Id(constructorDeclaration);
+            
+            // Emit function fact for constructor
+            Append($"function(\"{cid}\", \"{_currentClass}\", \"{constructorDeclaration.Name}\").\n");
+            
             foreach (var p in constructorDeclaration.Parameters)
             {
-                Append($"param(\"{p.Name}\", {Id(constructorDeclaration)}).\n");
+                Append($"param(\"{p.Name}\", \"{cid}\").\n");
             }
             if (constructorDeclaration.Body != null)
             {
                 Edge(constructorDeclaration, constructorDeclaration.Body);
                 Visit(constructorDeclaration.Body);
             }
+            
+            // Restore context
+            _currentMethod = prevMethod;
+            _localCounter = prevCounter;
+            _lambdaCounter = prevLambdaCounter;
         }
 
         protected override void VisitField(FieldDeclaration fieldDeclaration)

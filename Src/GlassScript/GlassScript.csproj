@@ -41,8 +41,11 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="GlassScript.cs" />
+    <Compile Include="Language\Analysis\DatalogAnalysisRunner.cs" />
     <Compile Include="Language\Analysis\DataLogFactGenerator.cs" />
+    <Compile Include="Language\Analysis\DatalogRulesGenerator.cs" />
     <Compile Include="Language\Analysis\GraphVizCfgGenerator.cs" />
+    <Compile Include="Language\Analysis\StructuralDatalogGenerator.cs" />
     <Compile Include="Language\ErrorSink.cs" />
     <Compile Include="Language\Lexer\GlassScriptLexer.cs" />
     <Compile Include="Language\Lexer\StringExtensions.cs" />
@@ -103,6 +106,10 @@
   <ItemGroup>
     <Content Include="Language\Lexer\LexerGrammar.txt" />
     <Content Include="Language\Parser\ParserGrammar.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Language\Analysis\ANALYSIS_README.md" />
+    <None Include="Language\Analysis\EXAMPLES.md" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 

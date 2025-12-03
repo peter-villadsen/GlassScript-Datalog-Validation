@@ -1,0 +1,275 @@
+using System;
+using System.Text;
+using GlassScript.Language.Syntax;
+
+namespace GlassScript.Language.Analysis
+{
+    /// <summary>
+    /// Generates Soufflé Datalog rules for program analysis including:
+    /// - Reaching definitions analysis
+    /// - Dead store detection (unneeded assignments)
+    /// - Unreachable code detection
+    /// </summary>
+    public sealed class DatalogRulesGenerator
+    {
+        public string GenerateRules()
+        {
+            var sb = new StringBuilder();
+            
+            sb.AppendLine("// ========================================");
+            sb.AppendLine("// GlassScript Datalog Analysis Rules");
+            sb.AppendLine("// ========================================");
+            sb.AppendLine();
+            
+            // Input facts (from DataLogFactGenerator)
+            sb.AppendLine("// Input Facts");
+            sb.AppendLine("// -----------");
+            sb.AppendLine(".decl node(n:symbol, kind:symbol, startLine:number, startCol:number, endLine:number, endCol:number)");
+            sb.AppendLine(".decl edge(from:symbol, to:symbol)");
+            sb.AppendLine(".decl def(var:symbol, n:symbol)");
+            sb.AppendLine(".decl use(var:symbol, n:symbol)");
+            sb.AppendLine(".decl param(var:symbol, n:symbol)");
+            sb.AppendLine(".decl ret(n:symbol)");
+            sb.AppendLine(".decl function(n:symbol, className:symbol, methodName:symbol)");
+            sb.AppendLine(".decl call(callSite:symbol, targetMethodName:symbol)");
+            sb.AppendLine();
+            
+            // Derived relations
+            sb.AppendLine("// Derived Relations");
+            sb.AppendLine("// -----------------");
+            sb.AppendLine();
+            
+            // Call graph reachability
+            sb.AppendLine("// Call Graph");
+            sb.AppendLine("// ----------");
+            sb.AppendLine(".decl callEdge(callSite:symbol, targetFunction:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// Resolve call edges by matching method names");
+            sb.AppendLine("callEdge(callSite, targetFunc) :-");
+            sb.AppendLine("    call(callSite, methodName),");
+            sb.AppendLine("    function(targetFunc, _, methodName).");
+            sb.AppendLine();
+            
+            // CFG reachability
+            sb.AppendLine("// CFG Reachability: which nodes are reachable from entry points");
+            sb.AppendLine(".decl reachable(n:symbol)");
+            sb.AppendLine(".decl entryPoint(n:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// Entry points are method declarations and standalone blocks");
+            sb.AppendLine("entryPoint(n) :- node(n, \"MethodDeclaration\", _, _, _, _).");
+            sb.AppendLine("entryPoint(n) :- node(n, \"ConstructorDeclaration\", _, _, _, _).");
+            sb.AppendLine("entryPoint(n) :- node(n, \"SourceDocument\", _, _, _, _).");
+            sb.AppendLine();
+            sb.AppendLine("// A node is reachable if it's an entry point or reachable from a reachable node");
+            sb.AppendLine("reachable(n) :- entryPoint(n).");
+            sb.AppendLine("reachable(to) :- reachable(from), edge(from, to).");
+            sb.AppendLine();
+            
+            // Function reachability
+            sb.AppendLine("// Function Reachability");
+            sb.AppendLine("// A function is reachable if it contains a reachable call site that targets it");
+            sb.AppendLine(".decl reachableFunction(func:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// Functions in Global scope or entry methods are reachable");
+            sb.AppendLine("reachableFunction(func) :- function(func, \"Global\", _).");
+            sb.AppendLine("reachableFunction(func) :- function(func, _, \"main\").");
+            sb.AppendLine();
+            sb.AppendLine("// A function is reachable if called from a reachable call site");
+            sb.AppendLine("reachableFunction(targetFunc) :-");
+            sb.AppendLine("    reachable(callSite),");
+            sb.AppendLine("    callEdge(callSite, targetFunc).");
+            sb.AppendLine();
+            
+            // Reaching definitions
+            sb.AppendLine("// Reaching Definitions Analysis");
+            sb.AppendLine("// Computes which definitions reach which program points");
+            sb.AppendLine(".decl reaches(var:symbol, defNode:symbol, atNode:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// A definition reaches itself");
+            sb.AppendLine("reaches(var, defNode, defNode) :- def(var, defNode).");
+            sb.AppendLine();
+            sb.AppendLine("// A parameter definition reaches its declaration point");
+            sb.AppendLine("reaches(var, paramNode, paramNode) :- param(var, paramNode).");
+            sb.AppendLine();
+            sb.AppendLine("// A definition reaches a successor node if there's an edge and no redefinition");
+            sb.AppendLine("reaches(var, defNode, to) :-");
+            sb.AppendLine("    reaches(var, defNode, from),");
+            sb.AppendLine("    edge(from, to),");
+            sb.AppendLine("    !def(var, to).");
+            sb.AppendLine();
+            
+            // Live variables
+            sb.AppendLine("// Live Variable Analysis");
+            sb.AppendLine("// A variable is live at a point if its value may be used later");
+            sb.AppendLine(".decl liveAfter(var:symbol, n:symbol)");
+            sb.AppendLine(".decl liveBefore(var:symbol, n:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// A variable is live after a node if it's used at a successor");
+            sb.AppendLine("liveAfter(var, n) :- edge(n, succ), use(var, succ).");
+            sb.AppendLine();
+            sb.AppendLine("// A variable is live after a node if it's live before a successor and not redefined at successor");
+            sb.AppendLine("liveAfter(var, n) :-");
+            sb.AppendLine("    edge(n, succ),");
+            sb.AppendLine("    liveBefore(var, succ),");
+            sb.AppendLine("    !def(var, succ).");
+            sb.AppendLine();
+            sb.AppendLine("// A variable is live before a node if it's used at that node");
+            sb.AppendLine("liveBefore(var, n) :- use(var, n).");
+            sb.AppendLine();
+            sb.AppendLine("// A variable is live before a node if it's live after and not defined at that node");
+            sb.AppendLine("liveBefore(var, n) :-");
+            sb.AppendLine("    liveAfter(var, n),");
+            sb.AppendLine("    !def(var, n).");
+            sb.AppendLine();
+            
+            // Unneeded assignments (dead stores)
+            sb.AppendLine("// Dead Store Detection");
+            sb.AppendLine("// ---------------------");
+            sb.AppendLine(".decl unneededAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine();
+            sb.AppendLine("// An assignment is unneeded if the variable is not live after the definition");
+            sb.AppendLine("unneededAssignment(var, defNode, line, col) :-");
+            sb.AppendLine("    def(var, defNode),");
+            sb.AppendLine("    !liveAfter(var, defNode),");
+            sb.AppendLine("    !param(var, defNode),  // exclude parameters");
+            sb.AppendLine("    node(defNode, _, line, col, _, _).");
+            sb.AppendLine();
+            
+            // Killed definitions (overwritten before use)
+            sb.AppendLine("// Killed Definitions");
+            sb.AppendLine("// A definition is killed if it's overwritten before any use");
+            sb.AppendLine(".decl killedDef(var:symbol, defNode:symbol, killerNode:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("// A def is killed if all paths from it lead to another def before any use");
+            sb.AppendLine("killedDef(var, defNode, killerNode) :-");
+            sb.AppendLine("    def(var, defNode),");
+            sb.AppendLine("    reaches(var, defNode, killerNode),");
+            sb.AppendLine("    def(var, killerNode),");
+            sb.AppendLine("    defNode != killerNode,");
+            sb.AppendLine("    !usesBetween(var, defNode, killerNode).");
+            sb.AppendLine();
+            sb.AppendLine("// Helper: checks if a variable is used between two nodes");
+            sb.AppendLine(".decl usesBetween(var:symbol, fromNode:symbol, toNode:symbol)");
+            sb.AppendLine("usesBetween(var, from, to) :-");
+            sb.AppendLine("    reaches(var, from, useNode),");
+            sb.AppendLine("    use(var, useNode),");
+            sb.AppendLine("    pathExists(from, useNode, to).");
+            sb.AppendLine();
+            sb.AppendLine("// Helper: path exists from 'from' through 'via' to 'to'");
+            sb.AppendLine(".decl pathExists(from:symbol, via:symbol, to:symbol)");
+            sb.AppendLine("pathExists(from, via, to) :-");
+            sb.AppendLine("    edge(from, via),");
+            sb.AppendLine("    reaches(_, from, to),");
+            sb.AppendLine("    reaches(_, via, to).");
+            sb.AppendLine();
+            
+            // Redundant assignment (overwritten on all paths without use)
+            sb.AppendLine("// Redundant Assignment Detection");
+            sb.AppendLine("// An assignment that's always overwritten before being used");
+            sb.AppendLine(".decl redundantAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine();
+            sb.AppendLine("redundantAssignment(var, defNode, line, col) :-");
+            sb.AppendLine("    def(var, defNode),");
+            sb.AppendLine("    !param(var, defNode),");
+            sb.AppendLine("    alwaysKilledBeforeUse(var, defNode),");
+            sb.AppendLine("    node(defNode, _, line, col, _, _).");
+            sb.AppendLine();
+            sb.AppendLine("// A definition is always killed before use if it never reaches any use");
+            sb.AppendLine(".decl alwaysKilledBeforeUse(var:symbol, defNode:symbol)");
+            sb.AppendLine("alwaysKilledBeforeUse(var, defNode) :-");
+            sb.AppendLine("    def(var, defNode),");
+            sb.AppendLine("    !defReachesUse(var, defNode).");
+            sb.AppendLine();
+            sb.AppendLine(".decl defReachesUse(var:symbol, defNode:symbol)");
+            sb.AppendLine("defReachesUse(var, defNode) :-");
+            sb.AppendLine("    reaches(var, defNode, useNode),");
+            sb.AppendLine("    use(var, useNode).");
+            sb.AppendLine();
+            
+            // Unconsumed assignments (variable never used anywhere)
+            sb.AppendLine("// Unconsumed Assignment Detection");
+            sb.AppendLine("// Assignment where the variable is NEVER used in the entire program");
+            sb.AppendLine(".decl unconsumedAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine();
+            sb.AppendLine("// Helper: track which variables are ever used");
+            sb.AppendLine(".decl varEverUsed(var:symbol)");
+            sb.AppendLine("varEverUsed(var) :- use(var, _).");
+            sb.AppendLine();
+            sb.AppendLine("// An assignment is unconsumed if the variable is never used anywhere");
+            sb.AppendLine("unconsumedAssignment(var, defNode, line, col) :-");
+            sb.AppendLine("    def(var, defNode),");
+            sb.AppendLine("    !param(var, defNode),  // exclude parameters");
+            sb.AppendLine("    !varEverUsed(var),     // variable is NEVER used");
+            sb.AppendLine("    reachable(defNode),    // only report reachable code");
+            sb.AppendLine("    node(defNode, _, line, col, _, _).");
+            sb.AppendLine();
+            sb.AppendLine("// Helper: variables that are written but never read (waste of computation)");
+            sb.AppendLine(".decl writeOnlyVariable(var:symbol)");
+            sb.AppendLine("writeOnlyVariable(var) :-");
+            sb.AppendLine("    def(var, _),");
+            sb.AppendLine("    !varEverUsed(var),");
+            sb.AppendLine("    !param(var, _).");
+            sb.AppendLine();
+            
+            
+            // Unreachable code
+            sb.AppendLine("// Unreachable Code Detection");
+            sb.AppendLine("// ---------------------------");
+            sb.AppendLine(".decl unreachableNode(n:symbol, kind:symbol, line:number, col:number)");
+            sb.AppendLine();
+            sb.AppendLine("unreachableNode(n, kind, line, col) :-");
+            sb.AppendLine("    node(n, kind, line, col, _, _),");
+            sb.AppendLine("    !reachable(n),");
+            sb.AppendLine("    kind != \"SourceDocument\",  // Don't report root");
+            sb.AppendLine("    kind != \"ParameterDeclaration\".  // Parameters are metadata");
+            sb.AppendLine();
+            
+            // Code after return
+            sb.AppendLine("// Code After Return Detection");
+            sb.AppendLine("// Statements that follow a return in the same block");
+            sb.AppendLine(".decl codeAfterReturn(n:symbol, kind:symbol, line:number, col:number, returnLine:number)");
+            sb.AppendLine();
+            sb.AppendLine("codeAfterReturn(n, kind, line, col, retLine) :-");
+            sb.AppendLine("    ret(retNode),");
+            sb.AppendLine("    node(retNode, \"ReturnStatement\", retLine, _, _, _),");
+            sb.AppendLine("    edge(retNode, n),");
+            sb.AppendLine("    node(n, kind, line, col, _, _),");
+            sb.AppendLine("    !node(n, \"BlockStatement\", _, _, _, _),  // Don't report block wrappers");
+            sb.AppendLine("    line > retLine.");  // Code comes after the return in source
+            sb.AppendLine();
+            
+            // Dead function detection
+            sb.AppendLine("// Dead Function Detection");
+            sb.AppendLine("// Functions that are never called");
+            sb.AppendLine(".decl deadFunction(func:symbol, className:symbol, methodName:symbol)");
+            sb.AppendLine();
+            sb.AppendLine("deadFunction(func, className, methodName) :-");
+            sb.AppendLine("    function(func, className, methodName),");
+            sb.AppendLine("    !reachableFunction(func),");
+            sb.AppendLine("    className != \"Global\",  // Don't report global functions");
+            sb.AppendLine("    methodName != \"main\".");  // Don't report entry points
+            sb.AppendLine();
+            
+            // Output relations
+            sb.AppendLine("// Output Relations");
+            sb.AppendLine("// ----------------");
+            sb.AppendLine(".output unneededAssignment");
+            sb.AppendLine(".output redundantAssignment");
+            sb.AppendLine(".output unconsumedAssignment");
+            sb.AppendLine(".output writeOnlyVariable");
+            sb.AppendLine(".output unreachableNode");
+            sb.AppendLine(".output codeAfterReturn");
+            sb.AppendLine(".output deadFunction");
+            sb.AppendLine(".output reachableFunction");
+            sb.AppendLine(".output callEdge");
+            sb.AppendLine(".output reachable");
+            sb.AppendLine(".output reaches");
+            sb.AppendLine(".output liveAfter");
+            sb.AppendLine(".output liveBefore");
+            sb.AppendLine();
+            
+            
+            return sb.ToString();
+        }
+    }
+}

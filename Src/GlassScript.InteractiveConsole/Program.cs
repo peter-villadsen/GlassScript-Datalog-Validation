@@ -25,10 +25,11 @@ namespace GlassScript.InteractiveConsole
                 var sourceCode = new SourceCode(program);
                 var tokens = lexer.LexFile(sourceCode).ToArray();
 
-                foreach (var token in tokens)
-                {
-                    Console.WriteLine($"{token.Kind} ( \"{token.Value}\" ) ");
-                }
+                // For debug purposes, print out the tokens
+                //foreach (var token in tokens)
+                //{
+                //    Console.WriteLine($"{token.Kind} ( \"{token.Value}\" ) ");
+                //}
 
                 if (lexer.ErrorSink.Count() > 0)
                 {
@@ -55,15 +56,16 @@ namespace GlassScript.InteractiveConsole
                     }
                     else if (ast != null)
                     {
+                        // Show pretty-printed AST
                         var visitor = new PrettyPrintVisitor();
                         visitor.Visit(ast);
                         Console.WriteLine(visitor.ToString());
 
-                        // Generate Soufflé Datalog facts
+                        // Generate Soufflé Datalog facts (CFG-based)
                         var factGen = new DataLogFactGenerator();
                         var facts = factGen.Generate(ast);
                         Console.WriteLine(new string('-', Console.WindowWidth / 3));
-                        Console.WriteLine("Soufflé facts:");
+                        Console.WriteLine("Soufflé CFG facts:");
                         Console.WriteLine(facts);
 
                         // Generate GraphViz DOT for CFG
@@ -72,6 +74,24 @@ namespace GlassScript.InteractiveConsole
                         Console.WriteLine(new string('-', Console.WindowWidth / 3));
                         Console.WriteLine("GraphViz CFG (DOT):");
                         Console.WriteLine(dot);
+
+                        // Generate structural Datalog facts (AST-based)
+                        var structuralGen = new StructuralDatalogGenerator();
+                        var structuralFacts = structuralGen.Generate(ast);
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine("Structural Datalog facts:");
+                        Console.WriteLine(structuralFacts);
+
+                        // Generate complete Datalog analysis program
+                        var analysisRunner = new DatalogAnalysisRunner();
+                        var completeProgram = analysisRunner.GenerateCompleteProgram(ast);
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine("Complete Soufflé Analysis Program:");
+                        Console.WriteLine(completeProgram);
+                        
+                        // Show usage instructions
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine(analysisRunner.GenerateUsageInstructions());
                     }
                 }
 

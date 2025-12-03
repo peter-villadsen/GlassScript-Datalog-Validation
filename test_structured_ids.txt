@@ -1,0 +1,16 @@
+class Calculator {
+    func add(x, y) {
+        var result = x + y;
+        return result;
+    }
+    
+    func subtract(x, y) {
+        return x - y;
+    }
+}
+
+func main() {
+    var calc = new Calculator();
+    var sum = calc.add(5, 3);
+    print(sum);
+}

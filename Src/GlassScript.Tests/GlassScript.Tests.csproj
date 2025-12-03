@@ -61,11 +61,13 @@
     <Otherwise />
   </Choose>
   <ItemGroup>
+    <Compile Include="CfgGenerationTests.cs" />
     <Compile Include="LexerTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SourceCodeTests.cs" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="CFG_TEST_SUMMARY.md" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
