@@ -5,33 +5,46 @@ using GlassScript.Language.Syntax;
 namespace GlassScript.Language.Analysis
 {
     /// <summary>
-    /// Generates Soufflé Datalog rules for program analysis including:
+    /// Generates Datalog rules for program analysis including:
     /// - Reaching definitions analysis
     /// - Dead store detection (unneeded assignments)
     /// - Unreachable code detection
+    /// Supports multiple Datalog dialects (Soufflé, Sharpalog).
     /// </summary>
     public sealed class DatalogRulesGenerator
     {
+        private readonly DatalogDialect _dialect;
+        
+        public DatalogRulesGenerator() : this(DatalogDialect.Souffle)
+        {
+        }
+        
+        public DatalogRulesGenerator(DatalogDialect dialect)
+        {
+            _dialect = dialect;
+        }
+        
         public string GenerateRules()
         {
             var sb = new StringBuilder();
             
             sb.AppendLine("// ========================================");
             sb.AppendLine("// GlassScript Datalog Analysis Rules");
+            sb.AppendLine($"// Dialect: {_dialect}");
             sb.AppendLine("// ========================================");
             sb.AppendLine();
             
             // Input facts (from DataLogFactGenerator)
             sb.AppendLine("// Input Facts");
             sb.AppendLine("// -----------");
-            sb.AppendLine(".decl node(n:symbol, kind:symbol, startLine:number, startCol:number, endLine:number, endCol:number)");
-            sb.AppendLine(".decl edge(from:symbol, to:symbol)");
-            sb.AppendLine(".decl def(var:symbol, n:symbol)");
-            sb.AppendLine(".decl use(var:symbol, n:symbol)");
-            sb.AppendLine(".decl param(var:symbol, n:symbol)");
-            sb.AppendLine(".decl ret(n:symbol)");
-            sb.AppendLine(".decl function(n:symbol, className:symbol, methodName:symbol)");
-            sb.AppendLine(".decl call(callSite:symbol, targetMethodName:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "node", ("n", "symbol"), ("kind", "symbol"), ("startLine", "number"), ("startCol", "number"), ("endLine", "number"), ("endCol", "number")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "edge", ("from", "symbol"), ("to", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "def", ("var", "symbol"), ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "use", ("var", "symbol"), ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "param", ("var", "symbol"), ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "ret", ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "function", ("n", "symbol"), ("className", "symbol"), ("methodName", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "call", ("callSite", "symbol"), ("targetMethodName", "symbol")));
             sb.AppendLine();
             
             // Derived relations
@@ -42,7 +55,7 @@ namespace GlassScript.Language.Analysis
             // Call graph reachability
             sb.AppendLine("// Call Graph");
             sb.AppendLine("// ----------");
-            sb.AppendLine(".decl callEdge(callSite:symbol, targetFunction:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "callEdge", ("callSite", "symbol"), ("targetFunction", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// Resolve call edges by matching method names");
             sb.AppendLine("callEdge(callSite, targetFunc) :-");
@@ -52,8 +65,8 @@ namespace GlassScript.Language.Analysis
             
             // CFG reachability
             sb.AppendLine("// CFG Reachability: which nodes are reachable from entry points");
-            sb.AppendLine(".decl reachable(n:symbol)");
-            sb.AppendLine(".decl entryPoint(n:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "reachable", ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "entryPoint", ("n", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// Entry points are method declarations and standalone blocks");
             sb.AppendLine("entryPoint(n) :- node(n, \"MethodDeclaration\", _, _, _, _).");
@@ -68,7 +81,7 @@ namespace GlassScript.Language.Analysis
             // Function reachability
             sb.AppendLine("// Function Reachability");
             sb.AppendLine("// A function is reachable if it contains a reachable call site that targets it");
-            sb.AppendLine(".decl reachableFunction(func:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "reachableFunction", ("func", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// Functions in Global scope or entry methods are reachable");
             sb.AppendLine("reachableFunction(func) :- function(func, \"Global\", _).");
@@ -83,7 +96,7 @@ namespace GlassScript.Language.Analysis
             // Reaching definitions
             sb.AppendLine("// Reaching Definitions Analysis");
             sb.AppendLine("// Computes which definitions reach which program points");
-            sb.AppendLine(".decl reaches(var:symbol, defNode:symbol, atNode:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "reaches", ("var", "symbol"), ("defNode", "symbol"), ("atNode", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// A definition reaches itself");
             sb.AppendLine("reaches(var, defNode, defNode) :- def(var, defNode).");
@@ -101,8 +114,8 @@ namespace GlassScript.Language.Analysis
             // Live variables
             sb.AppendLine("// Live Variable Analysis");
             sb.AppendLine("// A variable is live at a point if its value may be used later");
-            sb.AppendLine(".decl liveAfter(var:symbol, n:symbol)");
-            sb.AppendLine(".decl liveBefore(var:symbol, n:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "liveAfter", ("var", "symbol"), ("n", "symbol")));
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "liveBefore", ("var", "symbol"), ("n", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// A variable is live after a node if it's used at a successor");
             sb.AppendLine("liveAfter(var, n) :- edge(n, succ), use(var, succ).");
@@ -125,7 +138,7 @@ namespace GlassScript.Language.Analysis
             // Unneeded assignments (dead stores)
             sb.AppendLine("// Dead Store Detection");
             sb.AppendLine("// ---------------------");
-            sb.AppendLine(".decl unneededAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "unneededAssignment", ("var", "symbol"), ("defNode", "symbol"), ("line", "number"), ("col", "number")));
             sb.AppendLine();
             sb.AppendLine("// An assignment is unneeded if the variable is not live after the definition");
             sb.AppendLine("unneededAssignment(var, defNode, line, col) :-");
@@ -138,7 +151,7 @@ namespace GlassScript.Language.Analysis
             // Killed definitions (overwritten before use)
             sb.AppendLine("// Killed Definitions");
             sb.AppendLine("// A definition is killed if it's overwritten before any use");
-            sb.AppendLine(".decl killedDef(var:symbol, defNode:symbol, killerNode:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "killedDef", ("var", "symbol"), ("defNode", "symbol"), ("killerNode", "symbol")));
             sb.AppendLine();
             sb.AppendLine("// A def is killed if all paths from it lead to another def before any use");
             sb.AppendLine("killedDef(var, defNode, killerNode) :-");
@@ -149,14 +162,14 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine("    !usesBetween(var, defNode, killerNode).");
             sb.AppendLine();
             sb.AppendLine("// Helper: checks if a variable is used between two nodes");
-            sb.AppendLine(".decl usesBetween(var:symbol, fromNode:symbol, toNode:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "usesBetween", ("var", "symbol"), ("fromNode", "symbol"), ("toNode", "symbol")));
             sb.AppendLine("usesBetween(var, from, to) :-");
             sb.AppendLine("    reaches(var, from, useNode),");
             sb.AppendLine("    use(var, useNode),");
             sb.AppendLine("    pathExists(from, useNode, to).");
             sb.AppendLine();
             sb.AppendLine("// Helper: path exists from 'from' through 'via' to 'to'");
-            sb.AppendLine(".decl pathExists(from:symbol, via:symbol, to:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "pathExists", ("from", "symbol"), ("via", "symbol"), ("to", "symbol")));
             sb.AppendLine("pathExists(from, via, to) :-");
             sb.AppendLine("    edge(from, via),");
             sb.AppendLine("    reaches(_, from, to),");
@@ -166,7 +179,7 @@ namespace GlassScript.Language.Analysis
             // Redundant assignment (overwritten on all paths without use)
             sb.AppendLine("// Redundant Assignment Detection");
             sb.AppendLine("// An assignment that's always overwritten before being used");
-            sb.AppendLine(".decl redundantAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "redundantAssignment", ("var", "symbol"), ("defNode", "symbol"), ("line", "number"), ("col", "number")));
             sb.AppendLine();
             sb.AppendLine("redundantAssignment(var, defNode, line, col) :-");
             sb.AppendLine("    def(var, defNode),");
@@ -175,12 +188,12 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine("    node(defNode, _, line, col, _, _).");
             sb.AppendLine();
             sb.AppendLine("// A definition is always killed before use if it never reaches any use");
-            sb.AppendLine(".decl alwaysKilledBeforeUse(var:symbol, defNode:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "alwaysKilledBeforeUse", ("var", "symbol"), ("defNode", "symbol")));
             sb.AppendLine("alwaysKilledBeforeUse(var, defNode) :-");
             sb.AppendLine("    def(var, defNode),");
             sb.AppendLine("    !defReachesUse(var, defNode).");
             sb.AppendLine();
-            sb.AppendLine(".decl defReachesUse(var:symbol, defNode:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "defReachesUse", ("var", "symbol"), ("defNode", "symbol")));
             sb.AppendLine("defReachesUse(var, defNode) :-");
             sb.AppendLine("    reaches(var, defNode, useNode),");
             sb.AppendLine("    use(var, useNode).");
@@ -189,10 +202,10 @@ namespace GlassScript.Language.Analysis
             // Unconsumed assignments (variable never used anywhere)
             sb.AppendLine("// Unconsumed Assignment Detection");
             sb.AppendLine("// Assignment where the variable is NEVER used in the entire program");
-            sb.AppendLine(".decl unconsumedAssignment(var:symbol, defNode:symbol, line:number, col:number)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "unconsumedAssignment", ("var", "symbol"), ("defNode", "symbol"), ("line", "number"), ("col", "number")));
             sb.AppendLine();
             sb.AppendLine("// Helper: track which variables are ever used");
-            sb.AppendLine(".decl varEverUsed(var:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "varEverUsed", ("var", "symbol")));
             sb.AppendLine("varEverUsed(var) :- use(var, _).");
             sb.AppendLine();
             sb.AppendLine("// An assignment is unconsumed if the variable is never used anywhere");
@@ -204,7 +217,7 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine("    node(defNode, _, line, col, _, _).");
             sb.AppendLine();
             sb.AppendLine("// Helper: variables that are written but never read (waste of computation)");
-            sb.AppendLine(".decl writeOnlyVariable(var:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "writeOnlyVariable", ("var", "symbol")));
             sb.AppendLine("writeOnlyVariable(var) :-");
             sb.AppendLine("    def(var, _),");
             sb.AppendLine("    !varEverUsed(var),");
@@ -215,7 +228,7 @@ namespace GlassScript.Language.Analysis
             // Unreachable code
             sb.AppendLine("// Unreachable Code Detection");
             sb.AppendLine("// ---------------------------");
-            sb.AppendLine(".decl unreachableNode(n:symbol, kind:symbol, line:number, col:number)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "unreachableNode", ("n", "symbol"), ("kind", "symbol"), ("line", "number"), ("col", "number")));
             sb.AppendLine();
             sb.AppendLine("unreachableNode(n, kind, line, col) :-");
             sb.AppendLine("    node(n, kind, line, col, _, _),");
@@ -227,7 +240,7 @@ namespace GlassScript.Language.Analysis
             // Code after return
             sb.AppendLine("// Code After Return Detection");
             sb.AppendLine("// Statements that follow a return in the same block");
-            sb.AppendLine(".decl codeAfterReturn(n:symbol, kind:symbol, line:number, col:number, returnLine:number)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "codeAfterReturn", ("n", "symbol"), ("kind", "symbol"), ("line", "number"), ("col", "number"), ("returnLine", "number")));
             sb.AppendLine();
             sb.AppendLine("codeAfterReturn(n, kind, line, col, retLine) :-");
             sb.AppendLine("    ret(retNode),");
@@ -241,7 +254,7 @@ namespace GlassScript.Language.Analysis
             // Dead function detection
             sb.AppendLine("// Dead Function Detection");
             sb.AppendLine("// Functions that are never called");
-            sb.AppendLine(".decl deadFunction(func:symbol, className:symbol, methodName:symbol)");
+            sb.AppendLine(DatalogSyntax.DeclareRelation(_dialect, "deadFunction", ("func", "symbol"), ("className", "symbol"), ("methodName", "symbol")));
             sb.AppendLine();
             sb.AppendLine("deadFunction(func, className, methodName) :-");
             sb.AppendLine("    function(func, className, methodName),");
@@ -253,19 +266,19 @@ namespace GlassScript.Language.Analysis
             // Output relations
             sb.AppendLine("// Output Relations");
             sb.AppendLine("// ----------------");
-            sb.AppendLine(".output unneededAssignment");
-            sb.AppendLine(".output redundantAssignment");
-            sb.AppendLine(".output unconsumedAssignment");
-            sb.AppendLine(".output writeOnlyVariable");
-            sb.AppendLine(".output unreachableNode");
-            sb.AppendLine(".output codeAfterReturn");
-            sb.AppendLine(".output deadFunction");
-            sb.AppendLine(".output reachableFunction");
-            sb.AppendLine(".output callEdge");
-            sb.AppendLine(".output reachable");
-            sb.AppendLine(".output reaches");
-            sb.AppendLine(".output liveAfter");
-            sb.AppendLine(".output liveBefore");
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "unneededAssignment"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "redundantAssignment"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "unconsumedAssignment"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "writeOnlyVariable"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "unreachableNode"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "codeAfterReturn"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "deadFunction"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "reachableFunction"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "callEdge"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "reachable"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "reaches"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "liveAfter"));
+            sb.AppendLine(DatalogSyntax.DeclareOutput(_dialect, "liveBefore"));
             sb.AppendLine();
             
             

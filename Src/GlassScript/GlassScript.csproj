@@ -42,9 +42,13 @@
   <ItemGroup>
     <Compile Include="GlassScript.cs" />
     <Compile Include="Language\Analysis\DatalogAnalysisRunner.cs" />
+    <Compile Include="Language\Analysis\DatalogDialect.cs" />
     <Compile Include="Language\Analysis\DataLogFactGenerator.cs" />
     <Compile Include="Language\Analysis\DatalogRulesGenerator.cs" />
     <Compile Include="Language\Analysis\GraphVizCfgGenerator.cs" />
+    <Compile Include="Language\Analysis\IDatalogEngine.cs" />
+    <Compile Include="Language\Analysis\SharpalogEngine.cs" />
+    <Compile Include="Language\Analysis\SouffleEngine.cs" />
     <Compile Include="Language\Analysis\StructuralDatalogGenerator.cs" />
     <Compile Include="Language\ErrorSink.cs" />
     <Compile Include="Language\Lexer\GlassScriptLexer.cs" />
@@ -109,6 +113,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Language\Analysis\ANALYSIS_README.md" />
+    <None Include="Language\Analysis\DATALOG_ARCHITECTURE.md" />
+    <None Include="Language\Analysis\DIALECT_COMPARISON.md" />
     <None Include="Language\Analysis\EXAMPLES.md" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

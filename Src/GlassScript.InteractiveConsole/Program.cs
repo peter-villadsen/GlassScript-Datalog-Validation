@@ -161,33 +161,51 @@ namespace GlassScript.InteractiveConsole
             // Generate all outputs
             Console.WriteLine($"Compiling '{options.InputFile}'...");
             
+            // Generate tokens file if verbose
+            if (options.Verbose)
+            {
+                var tokensBuilder = new StringBuilder();
+                foreach (var token in tokens)
+                {
+                    tokensBuilder.AppendLine($"{token.Kind} ( \"{token.Value}\" )");
+                }
+                string tokensFile = Path.Combine(outputDir, baseName + ".tokens.txt");
+                File.WriteAllText(tokensFile, tokensBuilder.ToString());
+                Console.WriteLine($"  Generated tokens: {tokensFile}");
+            }
+            
             // Generate CFG Datalog facts
             var factGen = new DataLogFactGenerator();
             var facts = factGen.Generate(ast);
-            string cfgFactsFile = Path.Combine(outputDir, baseName + "_cfg.dl");
+            string cfgFactsFile = Path.Combine(outputDir, baseName + ".CFG.dl");
             File.WriteAllText(cfgFactsFile, facts);
             Console.WriteLine($"  Generated CFG facts: {cfgFactsFile}");
             
             // Generate structural Datalog facts
             var structuralGen = new StructuralDatalogGenerator();
             var structuralFacts = structuralGen.Generate(ast);
-            string structuralFactsFile = Path.Combine(outputDir, baseName + "_structural.dl");
+            string structuralFactsFile = Path.Combine(outputDir, baseName + ".structure.dl");
             File.WriteAllText(structuralFactsFile, structuralFacts);
             Console.WriteLine($"  Generated structural facts: {structuralFactsFile}");
             
             // Generate complete Datalog analysis program
             var analysisRunner = new DatalogAnalysisRunner();
             var completeProgram = analysisRunner.GenerateCompleteProgram(ast);
-            string analysisFile = Path.Combine(outputDir, baseName + "_analysis.dl");
+            string analysisFile = Path.Combine(outputDir, baseName + ".souffle.dl");
             File.WriteAllText(analysisFile, completeProgram);
             Console.WriteLine($"  Generated analysis program: {analysisFile}");
             
             // Generate GraphViz DOT
             var dotGen = new GraphVizCfgGenerator();
             var dot = dotGen.Generate(ast);
-            string dotFile = Path.Combine(outputDir, baseName + "_cfg.dot");
+            string dotFile = Path.Combine(outputDir, baseName + ".cfg.dot");
             File.WriteAllText(dotFile, dot);
             Console.WriteLine($"  Generated GraphViz DOT: {dotFile}");
+            
+            // Generate run instructions
+            string instructionsFile = Path.Combine(outputDir, baseName + ".txt");
+            File.WriteAllText(instructionsFile, analysisRunner.GenerateUsageInstructions());
+            Console.WriteLine($"  Generated instructions: {instructionsFile}");
             
             Console.WriteLine();
             Console.WriteLine("Compilation successful!");
@@ -272,6 +290,36 @@ namespace GlassScript.InteractiveConsole
                         // Show usage instructions
                         Console.WriteLine(new string('-', Console.WindowWidth / 3));
                         Console.WriteLine(analysisRunner.GenerateUsageInstructions());
+                        
+                        // Write all outputs to current directory
+                        string currentDir = Directory.GetCurrentDirectory();
+                        string baseName = "repl";
+                        
+                        // Write tokens
+                        var tokensBuilder = new StringBuilder();
+                        foreach (var token in tokens)
+                        {
+                            tokensBuilder.AppendLine($"{token.Kind} ( \"{token.Value}\" )");
+                        }
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".tokens.txt"), tokensBuilder.ToString());
+                        
+                        // Write CFG facts
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".CFG.dl"), facts);
+                        
+                        // Write GraphViz DOT
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".cfg.dot"), dot);
+                        
+                        // Write structural facts
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".structure.dl"), structuralFacts);
+                        
+                        // Write complete analysis program
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".souffle.dl"), completeProgram);
+                        
+                        // Write instructions
+                        File.WriteAllText(Path.Combine(currentDir, baseName + ".txt"), analysisRunner.GenerateUsageInstructions());
+                        
+                        Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                        Console.WriteLine($"Files written to: {currentDir}");
                     }
                 }
 
