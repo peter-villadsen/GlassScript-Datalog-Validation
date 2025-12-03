@@ -188,3 +188,7 @@ FakesAssemblies/
 GeneratedArtifacts/
 _Pvt_Extensions/
 ModelManifest.xml
+/Src/GlassScript/.vs
+/Src/GlassScript.InteractiveConsole/.vs
+/Src/GlassScript.Tests/.vs
+/.vs

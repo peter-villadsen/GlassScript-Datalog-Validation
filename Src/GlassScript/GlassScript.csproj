@@ -9,8 +9,9 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>GlassScript</RootNamespace>
     <AssemblyName>GlassScript</AssemblyName>
-    <TargetFrameworkVersion>v4.5</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
+    <TargetFrameworkProfile />
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
@@ -72,6 +73,7 @@
     <Compile Include="Language\Syntax\Expressions\NewExpression.cs" />
     <Compile Include="Language\Syntax\Expressions\ReferenceExpression.cs" />
     <Compile Include="Language\Syntax\Expressions\UnaryExpression.cs" />
+    <Compile Include="Language\Syntax\PrettyPrintVisitor.cs" />
     <Compile Include="Language\Syntax\SourceDocument.cs" />
     <Compile Include="Language\Syntax\SourceVisitor.cs" />
     <Compile Include="Language\Syntax\Statements\BlockStatement.cs" />

@@ -248,6 +248,7 @@ namespace GlassScript.Language.Syntax
                 case SyntaxKind.WhileStatement:
                     VisitWhile(statement as WhileStatement);
                     break;
+
             }
         }
 
@@ -258,5 +259,6 @@ namespace GlassScript.Language.Syntax
         protected abstract void VisitVariable(VariableDeclaration variableDeclaration);
 
         protected abstract void VisitWhile(WhileStatement statement);
+
     }
 }

@@ -101,7 +101,10 @@ namespace GlassScript.Language.Parser
                     statements.Add(ParseStatement());
                 }
 
-                contents.Add(new BlockStatement(CreateSpan(statementsStart), statements));
+                if (statements.Count > 0)
+                {
+                    contents.Add(new BlockStatement(CreateSpan(statementsStart), statements));
+                }
             }
 
             if (_current != TokenKind.EndOfFile)

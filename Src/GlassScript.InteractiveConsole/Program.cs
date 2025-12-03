@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using GlassScript.Language;
 using GlassScript.Language.Lexer;
 using GlassScript.Language.Parser;
+using GlassScript.Language.Syntax;
 
 namespace GlassScript.InteractiveConsole
 {
@@ -50,6 +51,12 @@ namespace GlassScript.InteractiveConsole
                             WriteError(error);
                         }
                         lexer.ErrorSink.Clear();
+                    }
+                    else if (ast != null)
+                    {
+                        var visitor = new PrettyPrintVisitor();
+                        visitor.Visit(ast);
+                        Console.WriteLine(visitor.ToString());
                     }
                 }
 
