@@ -16,7 +16,7 @@ namespace GlassScript.Language.Lexer
         private ErrorSink _errorSink;
         private int _index;
         private int _line;
-        private SourceCode _sourceCode;
+        private SourceCode? _sourceCode;
         private SourceLocation _tokenStart;
 
         public ErrorSink ErrorSink => _errorSink;
@@ -36,7 +36,7 @@ namespace GlassScript.Language.Lexer
         {
             _errorSink = errorSink;
             _builder = new StringBuilder();
-            _sourceCode = null;
+                _sourceCode = null!;
         }
 
         public IEnumerable<Token> LexFile(string sourceCode)

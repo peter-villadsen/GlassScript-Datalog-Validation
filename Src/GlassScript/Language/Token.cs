@@ -67,7 +67,7 @@ namespace GlassScript.Language
             return right?.Kind == left;
         }
 
-        public override bool Equals(object obj)
+        public override bool Equals(object? obj)
         {
             if (obj is Token)
             {
@@ -76,9 +76,9 @@ namespace GlassScript.Language
             return base.Equals(obj);
         }
 
-        public bool Equals(Token other)
+        public bool Equals(Token? other)
         {
-            if (other == null)
+            if (other is null)
             {
                 return false;
             }

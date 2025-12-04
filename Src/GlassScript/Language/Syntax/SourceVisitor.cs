@@ -10,22 +10,19 @@ namespace GlassScript.Language.Syntax
     {
         public void Visit(SyntaxNode node)
         {
-            switch (node.Catagory)
+            switch (node)
             {
-                case SyntaxCatagory.Document:
-                    VisitDocument(node as SourceDocument);
+                case SourceDocument doc:
+                    VisitDocument(doc);
                     break;
-
-                case SyntaxCatagory.Expression:
-                    VisitExpression(node as Expression);
+                case Expression expr:
+                    VisitExpression(expr);
                     break;
-
-                case SyntaxCatagory.Statement:
-                    VisitStatement(node as Statement);
+                case Statement stmt:
+                    VisitStatement(stmt);
                     break;
-
-                case SyntaxCatagory.Declaration:
-                    VisitDeclaration(node as Declaration);
+                case Declaration decl:
+                    VisitDeclaration(decl);
                     break;
             }
         }
@@ -96,34 +93,28 @@ namespace GlassScript.Language.Syntax
 
         protected void VisitDeclaration(Declaration node)
         {
-            switch (node.Kind)
+            switch (node)
             {
-                case SyntaxKind.ClassDeclaration:
-                    VisitClass(node as ClassDeclaration);
+                case ClassDeclaration classDecl:
+                    VisitClass(classDecl);
                     break;
-
-                case SyntaxKind.FieldDeclaration:
-                    VisitField(node as FieldDeclaration);
+                case FieldDeclaration fieldDecl:
+                    VisitField(fieldDecl);
                     break;
-
-                case SyntaxKind.ConstructorDeclaration:
-                    VisitConstructor(node as ConstructorDeclaration);
+                case ConstructorDeclaration ctorDecl:
+                    VisitConstructor(ctorDecl);
                     break;
-
-                case SyntaxKind.PropertyDeclaration:
-                    VisitProperty(node as PropertyDeclaration);
+                case PropertyDeclaration propDecl:
+                    VisitProperty(propDecl);
                     break;
-
-                case SyntaxKind.ParameterDeclaration:
-                    VisitParameter(node as ParameterDeclaration);
+                case ParameterDeclaration paramDecl:
+                    VisitParameter(paramDecl);
                     break;
-
-                case SyntaxKind.MethodDeclaration:
-                    VisitMethod(node as MethodDeclaration);
+                case MethodDeclaration methodDecl:
+                    VisitMethod(methodDecl);
                     break;
-
-                case SyntaxKind.VariableDeclaration:
-                    VisitVariable(node as VariableDeclaration);
+                case VariableDeclaration varDecl:
+                    VisitVariable(varDecl);
                     break;
             }
         }
@@ -142,42 +133,34 @@ namespace GlassScript.Language.Syntax
 
         protected void VisitExpression(Expression expression)
         {
-            switch (expression.Kind)
+            switch (expression)
             {
-                case SyntaxKind.ArrayAccessExpression:
-                    VisitArrayAccess(expression as ArrayAccessExpression);
+                case ArrayAccessExpression arrayAccess:
+                    VisitArrayAccess(arrayAccess);
                     break;
-
-                case SyntaxKind.BinaryExpression:
-                    VisitBinary(expression as BinaryExpression);
+                case BinaryExpression binary:
+                    VisitBinary(binary);
                     break;
-
-                case SyntaxKind.ConstantExpression:
-                    VisitConstant(expression as ConstantExpression);
+                case ConstantExpression constant:
+                    VisitConstant(constant);
                     break;
-
-                case SyntaxKind.IdentifierExpression:
-                    VisitIdentifier(expression as IdentifierExpression);
+                case IdentifierExpression identifier:
+                    VisitIdentifier(identifier);
                     break;
-
-                case SyntaxKind.LambdaExpression:
-                    VisitLambda(expression as LambdaExpression);
+                case LambdaExpression lambda:
+                    VisitLambda(lambda);
                     break;
-
-                case SyntaxKind.MethodCallExpression:
-                    VisitMethodCall(expression as MethodCallExpression);
+                case MethodCallExpression methodCall:
+                    VisitMethodCall(methodCall);
                     break;
-
-                case SyntaxKind.NewExpression:
-                    VisitNew(expression as NewExpression);
+                case NewExpression newExpr:
+                    VisitNew(newExpr);
                     break;
-
-                case SyntaxKind.ReferenceExpression:
-                    VisitReference(expression as ReferenceExpression);
+                case ReferenceExpression reference:
+                    VisitReference(reference);
                     break;
-
-                case SyntaxKind.UnaryExpression:
-                    VisitUnary(expression as UnaryExpression);
+                case UnaryExpression unary:
+                    VisitUnary(unary);
                     break;
             }
         }
@@ -208,48 +191,38 @@ namespace GlassScript.Language.Syntax
 
         protected void VisitStatement(Statement statement)
         {
-            switch (statement.Kind)
+            switch (statement)
             {
-                case SyntaxKind.BlockStatement:
-                    VisitBlock(statement as BlockStatement);
+                case BlockStatement block:
+                    VisitBlock(block);
                     break;
-
-                case SyntaxKind.BreakStatement:
-                    VisitBreak(statement as BreakStatement);
+                case BreakStatement breakStmt:
+                    VisitBreak(breakStmt);
                     break;
-
-                case SyntaxKind.CaseStatement:
-                    VisitCase(statement as CaseStatement);
+                case CaseStatement caseStmt:
+                    VisitCase(caseStmt);
                     break;
-
-                case SyntaxKind.ContinueStatement:
-                    VisitContinue(statement as ContinueStatement);
+                case ContinueStatement continueStmt:
+                    VisitContinue(continueStmt);
                     break;
-
-                case SyntaxKind.ElseStatement:
-                    VisitElse(statement as ElseStatement);
+                case ElseStatement elseStmt:
+                    VisitElse(elseStmt);
                     break;
-
-                case SyntaxKind.EmptyStatement:
-                    VisitEmpty(statement as EmptyStatement);
+                case EmptyStatement emptyStmt:
+                    VisitEmpty(emptyStmt);
                     break;
-
-                case SyntaxKind.ForStatement:
-                    VisitFor(statement as ForStatement);
+                case ForStatement forStmt:
+                    VisitFor(forStmt);
                     break;
-
-                case SyntaxKind.IfStatement:
-                    VisitIf(statement as IfStatement);
+                case IfStatement ifStmt:
+                    VisitIf(ifStmt);
                     break;
-
-                case SyntaxKind.SwitchStatement:
-                    VisitSwitch(statement as SwitchStatement);
+                case SwitchStatement switchStmt:
+                    VisitSwitch(switchStmt);
                     break;
-
-                case SyntaxKind.WhileStatement:
-                    VisitWhile(statement as WhileStatement);
+                case WhileStatement whileStmt:
+                    VisitWhile(whileStmt);
                     break;
-
             }
         }
 

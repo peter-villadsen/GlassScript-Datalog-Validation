@@ -52,7 +52,10 @@ if (engine.IsAvailable())
 }
 ```
 
-### Sharpalog (Future)
+### Sharpalog (Future/Experimental)
+
+?? **Note: Sharpalog is NOT currently available as a NuGet package.**
+
 **Pros:**
 - Pure C# - no external dependencies
 - Cross-platform (wherever .NET runs)
@@ -60,22 +63,20 @@ if (engine.IsAvailable())
 - Easy to debug
 
 **Cons:**
+- Not available on NuGet (must build from source)
 - Limited features compared to Soufflé
-- Different performance characteristics
+- Academic/research project - less mature
 - Smaller community
 
 **Setup:**
+Sharpalog must be built from source:
 ```bash
-Install-Package Sharpalog
+git clone https://github.com/andrzejolszak/sharpalog/
+# Build the project and add DLL reference
 ```
 
-**Usage:**
-```csharp
-var engine = new SharpalogEngine();
-var runner = new DatalogAnalysisRunner(DatalogDialect.Sharpalog);
-var program = runner.GenerateCompleteProgram(ast);
-var results = engine.Execute(program);
-```
+**Status:** The architecture supports Sharpalog, but it's not recommended for
+production use at this time. Use Soufflé instead.
 
 ## Key Dialect Differences
 
@@ -155,15 +156,26 @@ To add a new dialect (e.g., DDlog, IncA):
 ## Migration Path
 
 ### Current State
-- Soufflé support fully implemented
+- Soufflé support fully implemented and recommended
 - Output files use `.souffle.dl` extension
 - Instructions reference Soufflé
 
-### Adding Sharpalog
-1. Add NuGet package reference
-2. Implement `SharpalogEngine.Execute()`
-3. Add command-line flag: `-e sharpalog`
+### Adding Alternative Engines (Future)
+If a suitable C# Datalog engine becomes available:
+1. Add package reference or DLL
+2. Implement the `Execute()` method in the appropriate engine class
+3. Add command-line flag: `-e <engine-name>`
 4. Update documentation
 
+### Reality Check
+**Sharpalog** is not on NuGet. The architecture supports it theoretically,
+but for practical use, **Soufflé is the only production-ready option**.
+
+The multi-engine architecture remains valuable because:
+- It keeps the codebase clean (single source of truth)
+- It's ready if better C# Datalog engines emerge
+- It demonstrates good software architecture
+- Alternative analysis engines could be added (not just Datalog)
+
 ### No Breaking Changes
-Existing Soufflé workflows continue working exactly as before.
+The Soufflé workflow is the default and fully functional.

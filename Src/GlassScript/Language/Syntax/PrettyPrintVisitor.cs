@@ -29,7 +29,7 @@ namespace GlassScript.Language.Syntax
             return $"[{s.Line}:{s.Column}-{e.Line}:{e.Column}]";
         }
 
-        private void WriteHeader(string title, SyntaxNode node, string details = null)
+        private void WriteHeader(string title, SyntaxNode node, string? details = null)
         {
             if (!string.IsNullOrEmpty(details))
             {

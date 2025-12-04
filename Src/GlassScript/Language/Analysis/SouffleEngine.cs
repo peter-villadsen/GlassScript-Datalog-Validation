@@ -48,7 +48,7 @@ namespace GlassScript.Language.Analysis
                     CreateNoWindow = true
                 };
                 
-                using (var process = Process.Start(startInfo))
+                using (var process = Process.Start(startInfo)!)
                 {
                     var output = process.StandardOutput.ReadToEnd();
                     var error = process.StandardError.ReadToEnd();
@@ -87,7 +87,7 @@ namespace GlassScript.Language.Analysis
                     CreateNoWindow = true
                 };
                 
-                using (var process = Process.Start(startInfo))
+                using (var process = Process.Start(startInfo)!)
                 {
                     process.WaitForExit();
                     return process.ExitCode == 0;
@@ -133,7 +133,7 @@ external installation. For a pure C# solution, consider using Sharpalog instead.
             // Or with -D- flag: lines of tab-separated values
             
             var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            string currentRelation = null;
+            string? currentRelation = null;
             
             foreach (var line in lines)
             {

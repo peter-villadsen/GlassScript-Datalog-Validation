@@ -10,9 +10,9 @@ namespace GlassScript.Language.Analysis
         private readonly StringBuilder _dot = new StringBuilder();
         private int _nextId = 1;
         private readonly System.Collections.Generic.Dictionary<SyntaxNode, int> _ids = new System.Collections.Generic.Dictionary<SyntaxNode, int>();
-        private SyntaxNode _currentMethodExit;
+        private SyntaxNode? _currentMethodExit;
         private readonly System.Collections.Generic.Dictionary<BlockStatement, SyntaxNode> _blockLast = new System.Collections.Generic.Dictionary<BlockStatement, SyntaxNode>();
-        private SourceCode _sourceCode;
+        private SourceCode? _sourceCode;
         private bool _includeSourceText = true;
 
         public string Generate(SourceDocument doc, bool includeSourceText = true)
@@ -64,7 +64,7 @@ namespace GlassScript.Language.Analysis
             return id;
         }
 
-        private void Edge(SyntaxNode from, SyntaxNode to, string lbl = null)
+        private void Edge(SyntaxNode? from, SyntaxNode? to, string? lbl = null)
         {
             if (from == null || to == null) return;
             var extra = string.IsNullOrEmpty(lbl) ? "" : $" [label=\"{lbl}\"]";

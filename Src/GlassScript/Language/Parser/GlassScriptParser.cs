@@ -12,9 +12,9 @@ namespace GlassScript.Language.Parser
         private bool _error;
         private ErrorSink _errorSink;
         private int _index;
-        private GlassScriptParserOptions _options;
-        private SourceCode _sourceCode;
-        private IEnumerable<Token> _tokens;
+        private GlassScriptParserOptions _options = default!;
+        private SourceCode _sourceCode = default!;
+        private IEnumerable<Token> _tokens = Enumerable.Empty<Token>();
 
         private Token _current => _tokens.ElementAtOrDefault(_index) ?? _tokens.Last();
 

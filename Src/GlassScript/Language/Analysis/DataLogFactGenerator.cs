@@ -118,7 +118,7 @@ namespace GlassScript.Language.Analysis
                     return lastId.Identifier;
                 }
             }
-            return null;
+            return "";
         }
 
         // Use base Visit(SyntaxNode) dispatch; no override needed.

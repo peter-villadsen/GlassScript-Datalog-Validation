@@ -1,128 +1,24 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="14.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
-  <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
-    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{14368427-C477-4B65-9042-342CAD525873}</ProjectGuid>
-    <OutputType>Library</OutputType>
-    <AppDesignerFolder>Properties</AppDesignerFolder>
-    <RootNamespace>GlassScript</RootNamespace>
-    <AssemblyName>GlassScript</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
-    <FileAlignment>512</FileAlignment>
-    <TargetFrameworkProfile />
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
-    <DebugSymbols>true</DebugSymbols>
-    <DebugType>full</DebugType>
-    <Optimize>false</Optimize>
-    <OutputPath>bin\Debug\</OutputPath>
-    <DefineConstants>DEBUG;TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
-    <Optimize>true</Optimize>
-    <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
-    <ErrorReport>prompt</ErrorReport>
-    <WarningLevel>4</WarningLevel>
-  </PropertyGroup>
-  <ItemGroup>
-    <Reference Include="System" />
-    <Reference Include="System.Core" />
-    <Reference Include="System.Xml.Linq" />
-    <Reference Include="System.Data.DataSetExtensions" />
-    <Reference Include="Microsoft.CSharp" />
-    <Reference Include="System.Data" />
-    <Reference Include="System.Xml" />
-  </ItemGroup>
-  <ItemGroup>
-    <Compile Include="GlassScript.cs" />
-    <Compile Include="Language\Analysis\DatalogAnalysisRunner.cs" />
-    <Compile Include="Language\Analysis\DatalogDialect.cs" />
-    <Compile Include="Language\Analysis\DataLogFactGenerator.cs" />
-    <Compile Include="Language\Analysis\DatalogRulesGenerator.cs" />
-    <Compile Include="Language\Analysis\GraphVizCfgGenerator.cs" />
-    <Compile Include="Language\Analysis\IDatalogEngine.cs" />
-    <Compile Include="Language\Analysis\SharpalogEngine.cs" />
-    <Compile Include="Language\Analysis\SouffleEngine.cs" />
-    <Compile Include="Language\Analysis\StructuralDatalogGenerator.cs" />
-    <Compile Include="Language\ErrorSink.cs" />
-    <Compile Include="Language\Lexer\GlassScriptLexer.cs" />
-    <Compile Include="Language\Lexer\StringExtensions.cs" />
-    <Compile Include="Language\Parser\GlassScriptParser.cs" />
-    <Compile Include="Language\Parser\GlassScriptParser.Declarations.cs" />
-    <Compile Include="Language\Parser\GlassScriptParser.Expressions.cs" />
-    <Compile Include="Language\Parser\GlassScriptParser.PublicAPIs.cs" />
-    <Compile Include="Language\Parser\GlassScriptParser.Statements.cs" />
-    <Compile Include="Language\Parser\GlassScriptParserOptions.cs" />
-    <Compile Include="Language\Parser\SyntaxException.cs" />
-    <Compile Include="Language\SourceCode.cs" />
-    <Compile Include="Language\SourceLocation.cs" />
-    <Compile Include="Language\SourceSpan.cs" />
-    <Compile Include="Language\SyntaxCatagory.cs" />
-    <Compile Include="Language\Syntax\Declarations\ClassDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\ConstructorDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\Declaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\FieldDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\MethodDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\ParameterDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\PropertyDeclaration.cs" />
-    <Compile Include="Language\Syntax\Declarations\VariableDeclaration.cs" />
-    <Compile Include="Language\Syntax\Expressions\ArrayAccessExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\BinaryExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\ConstantExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\Expression.cs" />
-    <Compile Include="Language\Syntax\Expressions\IdentifierExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\LambdaExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\MethodCallExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\NewExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\ReferenceExpression.cs" />
-    <Compile Include="Language\Syntax\Expressions\UnaryExpression.cs" />
-    <Compile Include="Language\Syntax\PrettyPrintVisitor.cs" />
-    <Compile Include="Language\Syntax\SourceDocument.cs" />
-    <Compile Include="Language\Syntax\SourceVisitor.cs" />
-    <Compile Include="Language\Syntax\Statements\BlockStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\BreakStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\CaseStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\ContinueStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\ElseStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\EmptyStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\ForStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\IfStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\ReturnStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\Statement.cs" />
-    <Compile Include="Language\Syntax\Statements\SwitchStatement.cs" />
-    <Compile Include="Language\Syntax\Statements\WhileStatement.cs" />
-    <Compile Include="Language\Syntax\SyntaxKind.cs" />
-    <Compile Include="Language\Syntax\SyntaxNode.cs" />
-    <Compile Include="Language\Token.cs" />
-    <Compile Include="Language\TokenCatagory.cs" />
-    <Compile Include="Language\TokenKind.cs" />
-    <Compile Include="Properties\AssemblyInfo.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="Runtime\" />
-  </ItemGroup>
-  <ItemGroup>
-    <Content Include="Language\Lexer\LexerGrammar.txt" />
-    <Content Include="Language\Parser\ParserGrammar.txt" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="Language\Analysis\ANALYSIS_README.md" />
-    <None Include="Language\Analysis\DATALOG_ARCHITECTURE.md" />
-    <None Include="Language\Analysis\DIALECT_COMPARISON.md" />
-    <None Include="Language\Analysis\EXAMPLES.md" />
-  </ItemGroup>
-  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
-       Other similar extension points exist, see Microsoft.Common.targets.
-  <Target Name="BeforeBuild">
-  </Target>
-  <Target Name="AfterBuild">
-  </Target>
-  -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+		<RootNamespace>GlassScript</RootNamespace>
+		<AssemblyName>GlassScript</AssemblyName>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Content Include="Language\Lexer\LexerGrammar.txt">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+		<Content Include="Language\Parser\ParserGrammar.txt">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\external\sharpalog\Sharpalog\Sharpalog.csproj" />
+	</ItemGroup>
+
 </Project>

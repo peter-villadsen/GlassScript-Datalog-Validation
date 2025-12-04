@@ -357,8 +357,8 @@ namespace GlassScript.InteractiveConsole
     internal class CommandLineOptions
     {
         public bool Verbose { get; set; }
-        public string OutputDirectory { get; set; }
-        public string InputFile { get; set; }
+        public string? OutputDirectory { get; set; }
+        public string? InputFile { get; set; }
         public bool ShowHelp { get; set; }
     }
 }
