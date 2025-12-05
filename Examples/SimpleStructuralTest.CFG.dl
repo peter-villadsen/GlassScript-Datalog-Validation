@@ -1,39 +1,39 @@
 node("Global.foo.0", "MethodDeclaration", 4, 0, 8, 4).
 function("Global.foo.0", "Global", "foo").
 node("Global.foo.1", "BlockStatement", 4, 11, 8, 4).
-contains("Global.foo.0", "Global.foo.1").
+funcContains("Global.foo.0", "Global.foo.1").
 edge("Global.foo.0", "Global.foo.1").
 node("Global.foo.2", "ReturnStatement", 5, 4, 5, 13).
-contains("Global.foo.0", "Global.foo.2").
+funcContains("Global.foo.0", "Global.foo.2").
 edge("Global.foo.1", "Global.foo.2").
 ret("Global.foo.2").
 node("Global.foo.3", "ConstantExpression", 5, 11, 5, 12).
-contains("Global.foo.0", "Global.foo.3").
+funcContains("Global.foo.0", "Global.foo.3").
 edge("Global.foo.2", "Global.foo.3").
-constantValue("Global.foo.3", "1")
+constantValue("Global.foo.3", "1").
 node("Global.bar.0", "MethodDeclaration", 8, 0, 12, 4).
 function("Global.bar.0", "Global", "bar").
 node("Global.bar.1", "BlockStatement", 8, 11, 12, 4).
-contains("Global.bar.0", "Global.bar.1").
+funcContains("Global.bar.0", "Global.bar.1").
 edge("Global.bar.0", "Global.bar.1").
 node("Global.bar.2", "MethodCallExpression", 9, 4, 9, 10).
-contains("Global.bar.0", "Global.bar.2").
+funcContains("Global.bar.0", "Global.bar.2").
 edge("Global.bar.1", "Global.bar.2").
 call("Global.bar.2", "foo").
 node("Global.bar.3", "IdentifierExpression", 9, 4, 9, 7).
-contains("Global.bar.0", "Global.bar.3").
+funcContains("Global.bar.0", "Global.bar.3").
 edge("Global.bar.2", "Global.bar.3").
 use("foo", "Global.bar.3").
 node("Global.main.0", "MethodDeclaration", 12, 0, 15, 0).
 function("Global.main.0", "Global", "main").
 node("Global.main.1", "BlockStatement", 12, 12, 15, 0).
-contains("Global.main.0", "Global.main.1").
+funcContains("Global.main.0", "Global.main.1").
 edge("Global.main.0", "Global.main.1").
 node("Global.main.2", "MethodCallExpression", 13, 4, 13, 10).
-contains("Global.main.0", "Global.main.2").
+funcContains("Global.main.0", "Global.main.2").
 edge("Global.main.1", "Global.main.2").
 call("Global.main.2", "bar").
 node("Global.main.3", "IdentifierExpression", 13, 4, 13, 7).
-contains("Global.main.0", "Global.main.3").
+funcContains("Global.main.0", "Global.main.3").
 edge("Global.main.2", "Global.main.3").
 use("bar", "Global.main.3").

@@ -1,0 +1,109 @@
+// ========================================
+// How to Run This Analysis
+// ========================================
+//
+// 1. Save the generated Soufflé program to a file (e.g., 'analysis.dl')
+// 2. Run Soufflé: souffle -D- analysis.dl
+//    (The -D- flag outputs results to stdout)
+//
+// The analysis will output:
+//
+// - unneededAssignment(var, node, line, col)
+//   Assignments where the value is never used
+//   Example: x = 1; if (c) { x = 2; } else { x = 3; }
+//            The first x = 1 is unneeded.
+//
+// - redundantAssignment(var, node, line, col)
+//   Assignments that are always overwritten before use
+//   Same as unneeded but detected differently.
+//
+// - unconsumedAssignment(var, node, line, col)
+//   Assignments where the variable is NEVER used anywhere
+//   Example: x = 3; print(1);  // x is assigned but never consumed
+//
+// - writeOnlyVariable(var)
+//   Variables that are only written to, never read
+//
+// - unreachableNode(node, kind, line, col)
+//   Code that can never be executed
+//   Example: return x; y = 5;  // y = 5 is unreachable
+//
+// - codeAfterReturn(node, kind, line, col, returnLine)
+//   Statements that appear after a return in the same block
+//
+// - constantCondition(ifNode, conditionValue, line, col)
+//   If-statement with a constant condition (always true or false)
+//   Example: if (1 + 2 > 3) { ... }  // condition is always false
+//
+// - deadBranch(ifNode, branchBlock, conditionValue, line, col)
+//   Branch that can never execute due to constant condition
+//   Example: if (1 > 2) { dead code }  // then-branch is dead
+//
+// - computedValue(exprNode, value)
+//   Constant-folded value for expressions
+//   Example: 1 + 2 evaluates to 3
+//
+// - deadLoop(loopNode, conditionValue, line, col)
+//   Loop with constant false condition - body never executes
+//   Example: while (1 > 2) { ... }  // condition is always false
+//
+// - infiniteLoop(loopNode, conditionValue, line, col)
+//   Loop with constant true condition - warning about potential infinite loop
+//   Example: while (1 < 2) { ... }  // condition is always true
+//
+// - divideByZeroUnsafe(divExpr, divisor, line, col)
+//   Division where the divisor is PROVABLY zero (error)
+//   Example: int i = 0; print 2 / i;  // i is definitely 0
+//
+// - divideByZeroPossiblyUnsafe(divExpr, divisor, line, col)
+//   Division where the divisor MAY BE zero (warning)
+//   Example: if (a > 0) {...} else { print 2/a; }  // a might be <= 0
+//
+// - nullDereferenceUnsafe(derefNode, var, line, col)
+//   Dereference where the pointer is PROVABLY null (error)
+//   Example: var ptr = null; ptr.foo();  // ptr is definitely null
+//
+// - nullDereferencePossiblyUnsafe(derefNode, var, line, col)
+//   Dereference where the pointer MAY BE null (warning)
+//   Example: if (ptr != null || x > 2) { ptr.foo(); }  // x might be > 2
+//
+// - reachable(node)
+//   All nodes reachable from entry points (for debugging)
+//
+// - reaches(var, defNode, atNode)
+//   Which definitions reach which program points (for debugging)
+//
+// - liveAfter(var, node) / liveBefore(var, node)
+//   Live variable analysis results (for debugging)
+//
+// ========================================
+// Function Summary Analysis (Interprocedural)
+// ========================================
+//
+// - alwaysReturns(funcId)
+//   Functions that have return statements on all paths
+//   Example: func square(x) { return x * x; }  // always returns
+//
+// - mayNotReturn(funcId)
+//   Functions that may exit without returning a value
+//   Example: func print(x) { }  // no return statement
+//
+// - hasSideEffects(funcId)
+//   Functions that modify state or call other functions
+//   Example: func increment(x) { int y = x + 1; return y; }  // has assignment
+//
+// - constantReturn(funcId, value)
+//   Functions that always return the same constant value
+//   Example: func getTrue() { return 1; }  // constantReturn(..., 1)
+//
+// - codeAfterNonReturningCall(callSite, afterNode, line, col)
+//   Code after calling a function that may not return
+//   (Note: In this simple analysis, most functions do return)
+//
+// Benefits of Function Summaries:
+//   - Constant propagation across function boundaries
+//   - More precise dead code detection
+//   - Side effect tracking for optimization
+//   - Handles recursion through fixed-point computation
+//
+

@@ -6,7 +6,7 @@ using GlassScript.Language.Syntax;
 
 namespace GlassScript.Language.Analysis
 {
-    // Generates Soufflé Datalog facts for control-flow graphs and reaching definitions.
+    // Generates Soufflï¿½ Datalog facts for control-flow graphs and reaching definitions.
     // Facts use structured IDs for separate compilation support:
     //   node(Id, Kind, StartLine, StartCol, EndLine, EndCol) where Id = "ClassName.MethodName.LocalNum"
     //   edge(FromId, ToId).
@@ -87,7 +87,7 @@ namespace GlassScript.Language.Analysis
                 !(node is MethodDeclaration) && 
                 !(node is ConstructorDeclaration))
             {
-                Append($"contains(\"{_currentFunctionId}\", \"{id}\").\n");
+                Append($"funcContains(\"{_currentFunctionId}\", \"{id}\").\n");
             }
             
             return id;
@@ -184,16 +184,16 @@ namespace GlassScript.Language.Analysis
             var predId = Id(statement.Predicate);
             
             // Track if condition for branch analysis
-            Append($"ifCondition(\"{ifId}\", \"{predId}\")\n");
+            Append($"ifCondition(\"{ifId}\", \"{predId}\").\n");
             
             // Track which block is then vs else
             if (statement.Body != null)
             {
-                Append($"thenBranch(\"{ifId}\", \"{Id(statement.Body)}\")\n");
+                Append($"thenBranch(\"{ifId}\", \"{Id(statement.Body)}\").\n");
             }
             if (statement.ElseStatement?.Body != null)
             {
-                Append($"elseBranch(\"{ifId}\", \"{Id(statement.ElseStatement.Body)}\")\n");
+                Append($"elseBranch(\"{ifId}\", \"{Id(statement.ElseStatement.Body)}\").\n");
             }
             
             // Track comparison in condition if it's a binary expression
@@ -242,7 +242,7 @@ namespace GlassScript.Language.Analysis
             var predId = Id(statement.Predicate);
             
             // Track while condition for constant folding and dead loop detection
-            Append($"loopCondition(\"{wId}\", \"{predId}\")\n");
+            Append($"loopCondition(\"{wId}\", \"{predId}\").\n");
             
             // Track comparison in condition if it's a binary expression
             if (statement.Predicate is BinaryExpression binExpr && 
@@ -289,7 +289,7 @@ namespace GlassScript.Language.Analysis
                 var condId = Id(statement.Condition);
                 
                 // Track for-loop condition for constant folding
-                Append($"loopCondition(\"{fId}\", \"{condId}\")\n");
+                Append($"loopCondition(\"{fId}\", \"{condId}\").\n");
                 
                 // Track comparison in condition if it's a binary expression
                 if (statement.Condition is BinaryExpression binExpr && 
@@ -413,7 +413,7 @@ namespace GlassScript.Language.Analysis
             // Track all comparisons as binary ops for constant folding
             var leftId = Id(expression.Left);
             var rightId = expression.Right != null ? Id(expression.Right) : "null";
-            Append($"binaryOp(\"{exprId}\", \"{op}\", \"{leftId}\", \"{rightId}\")\n");
+            Append($"binaryOp(\"{exprId}\", \"{op}\", \"{leftId}\", \"{rightId}\").\n");
             
             // Track comparisons with constants (e.g., a > 0, ptr == null)
             if (expression.Left is IdentifierExpression leftVar && expression.Right is ConstantExpression rightConst)
@@ -422,7 +422,7 @@ namespace GlassScript.Language.Analysis
                 var constId = Id(rightConst);
                 
                 // Format: comparison(exprId, var, operator, constantNode)
-                Append($"comparison(\"{exprId}\", \"{varName}\", \"{op}\", \"{constId}\")\n");
+                Append($"comparison(\"{exprId}\", \"{varName}\", \"{op}\", \"{constId}\").\n");
             }
             else if (expression.Left is ConstantExpression leftConst && expression.Right is IdentifierExpression rightVar)
             {
@@ -431,7 +431,7 @@ namespace GlassScript.Language.Analysis
                 
                 // Flip operator for reversed comparison (0 < a becomes a > 0)
                 var flippedOp = FlipComparisonOperator(op);
-                Append($"comparison(\"{exprId}\", \"{varName}\", \"{flippedOp}\", \"{constId}\")\n");
+                Append($"comparison(\"{exprId}\", \"{varName}\", \"{flippedOp}\", \"{constId}\").\n");
             }
         }
         
@@ -455,18 +455,18 @@ namespace GlassScript.Language.Analysis
             if (expression.Value != null)
             {
                 var value = expression.Value.ToString() ?? "";
-                Append($"constantValue(\"{id}\", \"{value}\")\n");
+                Append($"constantValue(\"{id}\", \"{value}\").\n");
                 
                 // Special tracking for zero (division safety)
                 if (value == "0")
                 {
-                    Append($"constantZero(\"{id}\")\n");
+                    Append($"constantZero(\"{id}\").\n");
                 }
                 
                 // Special tracking for null (dereference safety)
                 if (value.ToLower() == "null")
                 {
-                    Append($"constantNull(\"{id}\")\n");
+                    Append($"constantNull(\"{id}\").\n");
                 }
             }
         }
@@ -512,7 +512,7 @@ namespace GlassScript.Language.Analysis
                 var firstRef = refExpr.References.FirstOrDefault();
                 if (firstRef is IdentifierExpression baseId)
                 {
-                    Append($"dereference(\"{id}\", \"{baseId.Identifier}\")\n");
+                    Append($"dereference(\"{id}\", \"{baseId.Identifier}\").\n");
                 }
             }
             
@@ -539,7 +539,7 @@ namespace GlassScript.Language.Analysis
             var firstRef = expression.References.FirstOrDefault();
             if (firstRef is IdentifierExpression baseId)
             {
-                Append($"dereference(\"{id}\", \"{baseId.Identifier}\")\n");
+                Append($"dereference(\"{id}\", \"{baseId.Identifier}\").\n");
             }
             
             foreach (var part in expression.References)
@@ -591,13 +591,13 @@ namespace GlassScript.Language.Analysis
             {
                 var leftId = Id(expression.Left);
                 var rightId = expression.Right != null ? Id(expression.Right) : "null";
-                Append($"division(\"{exprId}\", \"{leftId}\", \"{rightId}\")\n");
+                Append($"division(\"{exprId}\", \"{leftId}\", \"{rightId}\").\n");
             }
             
             // Track all arithmetic operations for constant folding
             var leftId2 = Id(expression.Left);
             var rightId2 = expression.Right != null ? Id(expression.Right) : "null";
-            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId2}\", \"{rightId2}\")\n");
+            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId2}\", \"{rightId2}\").\n");
             
             // Model left-to-right evaluation: expression -> left -> right
             Edge(expression, expression.Left);
@@ -635,7 +635,7 @@ namespace GlassScript.Language.Analysis
             // Track bitwise operations for constant folding
             var leftId = Id(expression.Left);
             var rightId = expression.Right != null ? Id(expression.Right) : "null";
-            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\")\n");
+            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\").\n");
             
             // Model left-to-right evaluation: expression -> left -> right
             Edge(expression, expression.Left);
@@ -712,7 +712,7 @@ namespace GlassScript.Language.Analysis
             // Track logical operations for constant folding
             var leftId = Id(expression.Left);
             var rightId = expression.Right != null ? Id(expression.Right) : "null";
-            Append($"binaryOp(\"{logicalId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\")\n");
+            Append($"binaryOp(\"{logicalId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\").\n");
             
             // Model short-circuit evaluation:
             // For && (LogicalAnd): evaluate left first

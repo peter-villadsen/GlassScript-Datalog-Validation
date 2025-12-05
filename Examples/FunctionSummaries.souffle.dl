@@ -1,0 +1,933 @@
+// ========================================
+// GlassScript Datalog Analysis Rules
+// Dialect: Souffle
+// ========================================
+
+// Input Facts
+// -----------
+.decl node(n:symbol, kind:symbol, startLine:number, startCol:number, endLine:number, endCol:number)
+.decl edge(from:symbol, to:symbol)
+.decl def(var:symbol, n:symbol)
+.decl use(var:symbol, n:symbol)
+.decl param(var:symbol, n:symbol)
+.decl ret(n:symbol)
+.decl function(n:symbol, className:symbol, methodName:symbol)
+.decl call(callSite:symbol, targetMethodName:symbol)
+
+// Safety Analysis Facts
+.decl constantValue(n:symbol, value:symbol)
+.decl constantZero(n:symbol)
+.decl constantNull(n:symbol)
+.decl division(divExpr:symbol, leftOperand:symbol, rightOperand:symbol)
+.decl comparison(exprId:symbol, var:symbol, operator:symbol, constantNode:symbol)
+.decl ifCondition(ifNode:symbol, predicateNode:symbol)
+.decl thenBranch(ifNode:symbol, blockNode:symbol)
+.decl elseBranch(ifNode:symbol, blockNode:symbol)
+.decl dereference(derefNode:symbol, var:symbol)
+.decl binaryOp(exprNode:symbol, operator:symbol, leftOperand:symbol, rightOperand:symbol)
+.decl loopCondition(loopNode:symbol, predicateNode:symbol)
+.decl funcContains(funcId:symbol, nodeId:symbol)
+
+// Derived Relations
+// -----------------
+
+// Call Graph
+// ----------
+.decl callEdge(callSite:symbol, targetFunction:symbol)
+
+// Resolve call edges by matching method names
+callEdge(callSite, targetFunc) :-
+    call(callSite, methodName),
+    function(targetFunc, _, methodName).
+
+// ========================================
+// Function Summaries (Interprocedural)
+// ========================================
+
+// Track which return statements belong to which function
+.decl functionReturn(funcId:symbol, retNode:symbol)
+
+functionReturn(funcId, retNode) :-
+    ret(retNode),
+    funcContains(funcId, retNode).
+
+// Function always returns if it has at least one return and no exit without return
+.decl hasReturn(funcId:symbol)
+.decl alwaysReturns(funcId:symbol)
+
+// Function has a return statement
+hasReturn(funcId) :-
+    functionReturn(funcId, _).
+
+// For simple analysis: function always returns if it has any return statement
+// (More sophisticated: check all paths lead to return)
+alwaysReturns(funcId) :-
+    hasReturn(funcId).
+
+// Function may not return if it has no return statement or has non-returning paths
+.decl mayNotReturn(funcId:symbol)
+
+mayNotReturn(funcId) :-
+    function(funcId, _, _),
+    !hasReturn(funcId).
+
+// Function has side effects if it contains calls or assignments
+.decl hasSideEffects(funcId:symbol)
+
+// Function has side effects if it contains a function call
+hasSideEffects(funcId) :-
+    funcContains(funcId, callSite),
+    call(callSite, _).
+
+// Function has side effects if it contains a definition (assignment)
+hasSideEffects(funcId) :-
+    funcContains(funcId, defNode),
+    def(_, defNode),
+    !param(_, defNode).  // Exclude parameter declarations
+
+// Apply function summaries at call sites
+
+// Code after a call to a non-returning function is dead
+.decl codeAfterNonReturningCall(callSite:symbol, afterNode:symbol, line:number, col:number)
+
+codeAfterNonReturningCall(callSite, afterNode, line, col) :-
+    callEdge(callSite, targetFunc),
+    !alwaysReturns(targetFunc),
+    mayNotReturn(targetFunc),
+    edge(callSite, afterNode),
+    node(afterNode, _, line, col, _, _),
+    reachable(callSite).
+
+// Propagate constant return values
+// Temporarily disabled due to stratification issue
+// CFG Reachability: which nodes are reachable from entry points
+.decl reachable(n:symbol)
+.decl entryPoint(n:symbol)
+
+// Entry points are method declarations and standalone blocks
+entryPoint(n) :- node(n, "MethodDeclaration", _, _, _, _).
+entryPoint(n) :- node(n, "ConstructorDeclaration", _, _, _, _).
+entryPoint(n) :- node(n, "SourceDocument", _, _, _, _).
+
+// A node is reachable if it's an entry point or reachable from a reachable node
+reachable(n) :- entryPoint(n).
+reachable(to) :- reachable(from), edge(from, to).
+
+// Function Reachability
+// A function is reachable if it contains a reachable call site that targets it
+.decl reachableFunction(func:symbol)
+
+// Functions in Global scope or entry methods are reachable
+reachableFunction(func) :- function(func, "Global", _).
+reachableFunction(func) :- function(func, _, "main").
+
+// A function is reachable if called from a reachable call site
+reachableFunction(targetFunc) :-
+    reachable(callSite),
+    callEdge(callSite, targetFunc).
+
+// Reaching Definitions Analysis
+// Computes which definitions reach which program points
+.decl reaches(var:symbol, defNode:symbol, atNode:symbol)
+
+// A definition reaches itself
+reaches(var, defNode, defNode) :- def(var, defNode).
+
+// A parameter definition reaches its declaration point
+reaches(var, paramNode, paramNode) :- param(var, paramNode).
+
+// A definition reaches a successor node if there's an edge and no redefinition
+reaches(var, defNode, to) :-
+    reaches(var, defNode, from),
+    edge(from, to),
+    !def(var, to).
+
+// Live Variable Analysis
+// A variable is live at a point if its value may be used later
+.decl liveAfter(var:symbol, n:symbol)
+.decl liveBefore(var:symbol, n:symbol)
+
+// A variable is live after a node if it's used at a successor
+liveAfter(var, n) :- edge(n, succ), use(var, succ).
+
+// A variable is live after a node if it's live before a successor and not redefined at successor
+liveAfter(var, n) :-
+    edge(n, succ),
+    liveBefore(var, succ),
+    !def(var, succ).
+
+// A variable is live before a node if it's used at that node
+liveBefore(var, n) :- use(var, n).
+
+// A variable is live before a node if it's live after and not defined at that node
+liveBefore(var, n) :-
+    liveAfter(var, n),
+    !def(var, n).
+
+// Dead Store Detection
+// ---------------------
+.decl unneededAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+// An assignment is unneeded if the variable is not live after the definition
+unneededAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !liveAfter(var, defNode),
+    !param(var, defNode),  // exclude parameters
+    node(defNode, _, line, col, _, _).
+
+// Killed Definitions
+// A definition is killed if it's overwritten before any use
+.decl killedDef(var:symbol, defNode:symbol, killerNode:symbol)
+
+// A def is killed if all paths from it lead to another def before any use
+killedDef(var, defNode, killerNode) :-
+    def(var, defNode),
+    reaches(var, defNode, killerNode),
+    def(var, killerNode),
+    defNode != killerNode,
+    !usesBetween(var, defNode, killerNode).
+
+// Helper: checks if a variable is used between two nodes
+.decl usesBetween(var:symbol, fromNode:symbol, toNode:symbol)
+usesBetween(var, from, to) :-
+    reaches(var, from, useNode),
+    use(var, useNode),
+    pathExists(from, useNode, to).
+
+// Helper: path exists from 'from' through 'via' to 'to'
+.decl pathExists(from:symbol, via:symbol, to:symbol)
+pathExists(from, via, to) :-
+    edge(from, via),
+    reaches(_, from, to),
+    reaches(_, via, to).
+
+// Redundant Assignment Detection
+// An assignment that's always overwritten before being used
+.decl redundantAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+redundantAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !param(var, defNode),
+    alwaysKilledBeforeUse(var, defNode),
+    node(defNode, _, line, col, _, _).
+
+// A definition is always killed before use if it never reaches any use
+.decl alwaysKilledBeforeUse(var:symbol, defNode:symbol)
+alwaysKilledBeforeUse(var, defNode) :-
+    def(var, defNode),
+    !defReachesUse(var, defNode).
+
+.decl defReachesUse(var:symbol, defNode:symbol)
+defReachesUse(var, defNode) :-
+    reaches(var, defNode, useNode),
+    use(var, useNode).
+
+// Unconsumed Assignment Detection
+// Assignment where the variable is NEVER used in the entire program
+.decl unconsumedAssignment(var:symbol, defNode:symbol, line:number, col:number)
+
+// Helper: track which variables are ever used
+.decl varEverUsed(var:symbol)
+varEverUsed(var) :- use(var, _).
+
+// An assignment is unconsumed if the variable is never used anywhere
+unconsumedAssignment(var, defNode, line, col) :-
+    def(var, defNode),
+    !param(var, defNode),  // exclude parameters
+    !varEverUsed(var),     // variable is NEVER used
+    reachable(defNode),    // only report reachable code
+    node(defNode, _, line, col, _, _).
+
+// Helper: variables that are written but never read (waste of computation)
+.decl writeOnlyVariable(var:symbol)
+writeOnlyVariable(var) :-
+    def(var, _),
+    !varEverUsed(var),
+    !param(var, _).
+
+// Unreachable Code Detection
+// ---------------------------
+.decl unreachableNode(n:symbol, kind:symbol, line:number, col:number)
+
+unreachableNode(n, kind, line, col) :-
+    node(n, kind, line, col, _, _),
+    !reachable(n),
+    kind != "SourceDocument",  // Don't report root
+    kind != "ParameterDeclaration".  // Parameters are metadata
+
+// Code After Return Detection
+// Statements that follow a return in the same block
+.decl codeAfterReturn(n:symbol, kind:symbol, line:number, col:number, returnLine:number)
+
+codeAfterReturn(n, kind, line, col, retLine) :-
+    ret(retNode),
+    node(retNode, "ReturnStatement", retLine, _, _, _),
+    edge(retNode, n),
+    node(n, kind, line, col, _, _),
+    !node(n, "BlockStatement", _, _, _, _),  // Don't report block wrappers
+    line > retLine.
+
+// Dead Function Detection
+// Functions that are never called
+.decl deadFunction(func:symbol, className:symbol, methodName:symbol)
+
+deadFunction(func, className, methodName) :-
+    function(func, className, methodName),
+    !reachableFunction(func),
+    className != "Global",  // Don't report global functions
+    methodName != "main".
+
+// ========================================
+// Constant Folding Analysis
+// ========================================
+
+// Computed constant values for expressions
+.decl computedValue(exprNode:symbol, value:number)
+
+// Literal constants
+computedValue(n, val) :-
+    constantValue(n, valStr),
+    val = to_number(valStr).
+
+// Addition
+computedValue(expr, leftVal + rightVal) :-
+    binaryOp(expr, "Add", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// Subtraction
+computedValue(expr, leftVal - rightVal) :-
+    binaryOp(expr, "Sub", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// Multiplication
+computedValue(expr, leftVal * rightVal) :-
+    binaryOp(expr, "Mul", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// Division (avoid divide by zero in analysis)
+computedValue(expr, leftVal / rightVal) :-
+    binaryOp(expr, "Div", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    rightVal != 0.
+
+// Modulus
+computedValue(expr, leftVal % rightVal) :-
+    binaryOp(expr, "Mod", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    rightVal != 0.
+
+// Comparisons - Greater Than
+computedValue(expr, 1) :-
+    binaryOp(expr, "GreaterThan", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal > rightVal.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "GreaterThan", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal <= rightVal.
+
+// Comparisons - Less Than
+computedValue(expr, 1) :-
+    binaryOp(expr, "LessThan", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal < rightVal.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "LessThan", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal >= rightVal.
+
+// Comparisons - Equal
+computedValue(expr, 1) :-
+    binaryOp(expr, "Equal", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal = rightVal.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "Equal", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal != rightVal.
+
+// Comparisons - Not Equal
+computedValue(expr, 1) :-
+    binaryOp(expr, "NotEqual", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal != rightVal.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "NotEqual", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal = rightVal.
+
+// Logical AND (&&): 0 if either operand is 0, else 1
+computedValue(expr, 0) :-
+    binaryOp(expr, "LogicalAnd", left, right),
+    computedValue(left, leftVal),
+    leftVal = 0.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "LogicalAnd", left, right),
+    computedValue(right, rightVal),
+    rightVal = 0.
+
+computedValue(expr, 1) :-
+    binaryOp(expr, "LogicalAnd", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal != 0,
+    rightVal != 0.
+
+// Logical OR (||): 1 if either operand is non-zero, else 0
+computedValue(expr, 1) :-
+    binaryOp(expr, "LogicalOr", left, right),
+    computedValue(left, leftVal),
+    leftVal != 0.
+
+computedValue(expr, 1) :-
+    binaryOp(expr, "LogicalOr", left, right),
+    computedValue(right, rightVal),
+    rightVal != 0.
+
+computedValue(expr, 0) :-
+    binaryOp(expr, "LogicalOr", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal),
+    leftVal = 0,
+    rightVal = 0.
+
+// Bitwise AND
+computedValue(expr, leftVal band rightVal) :-
+    binaryOp(expr, "BitwiseAnd", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// Bitwise OR
+computedValue(expr, leftVal bor rightVal) :-
+    binaryOp(expr, "BitwiseOr", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// Bitwise XOR
+computedValue(expr, leftVal bxor rightVal) :-
+    binaryOp(expr, "BitwiseXor", left, right),
+    computedValue(left, leftVal),
+    computedValue(right, rightVal).
+
+// ========================================
+// Dead Branch Detection
+// ========================================
+
+// Track branches with constant conditions
+.decl deadBranch(ifNode:symbol, branchBlock:symbol, conditionValue:number, line:number, col:number)
+
+// Dead then-branch: condition is always false (0)
+deadBranch(ifNode, thenBlock, condVal, line, col) :-
+    ifCondition(ifNode, predicate),
+    thenBranch(ifNode, thenBlock),
+    computedValue(predicate, condVal),
+    condVal = 0,
+    node(thenBlock, _, line, col, _, _).
+
+// Dead else-branch: condition is always true (non-zero)
+deadBranch(ifNode, elseBlock, condVal, line, col) :-
+    ifCondition(ifNode, predicate),
+    elseBranch(ifNode, elseBlock),
+    computedValue(predicate, condVal),
+    condVal != 0,
+    node(elseBlock, _, line, col, _, _).
+
+// Constant condition warnings
+.decl constantCondition(ifNode:symbol, conditionValue:number, line:number, col:number)
+
+constantCondition(ifNode, condVal, line, col) :-
+    ifCondition(ifNode, predicate),
+    computedValue(predicate, condVal),
+    node(ifNode, _, line, col, _, _).
+
+// Dead loop warnings
+.decl deadLoop(loopNode:symbol, conditionValue:number, line:number, col:number)
+.decl infiniteLoop(loopNode:symbol, conditionValue:number, line:number, col:number)
+
+// Dead loop: condition is always false, body never executes
+deadLoop(loopNode, condVal, line, col) :-
+    loopCondition(loopNode, predicate),
+    computedValue(predicate, condVal),
+    condVal = 0,
+    node(loopNode, _, line, col, _, _).
+
+// Infinite loop: condition is always true (warning, not necessarily error)
+infiniteLoop(loopNode, condVal, line, col) :-
+    loopCondition(loopNode, predicate),
+    computedValue(predicate, condVal),
+    condVal != 0,
+    node(loopNode, _, line, col, _, _).
+
+// ========================================
+// Divide-by-Zero Safety Analysis
+// ========================================
+
+// Track which variables may be zero
+.decl mayBeZero(var:symbol, atNode:symbol)
+.decl cannotBeZero(var:symbol, atNode:symbol)
+
+// A variable may be zero if assigned from a zero constant
+mayBeZero(var, atNode) :-
+    def(var, defNode),
+    edge(defNode, zeroNode),
+    constantZero(zeroNode),
+    reaches(var, defNode, atNode).
+
+// In then-branch of 'if (var > 0)', var cannot be zero
+cannotBeZero(var, inNode) :-
+    comparison(compNode, var, "GreaterThan", constNode),
+    constantZero(constNode),
+    ifCondition(ifNode, compNode),
+    thenBranch(ifNode, thenBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(thenBlock, inNode).
+
+// In then-branch of 'if (var != 0)', var cannot be zero
+cannotBeZero(var, inNode) :-
+    comparison(compNode, var, "NotEqual", constNode),
+    constantZero(constNode),
+    ifCondition(ifNode, compNode),
+    thenBranch(ifNode, thenBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(thenBlock, inNode).
+
+// In else-branch of 'if (var > 0)', var may be <= 0 (can be zero)
+mayBeZero(var, inNode) :-
+    comparison(compNode, var, "GreaterThan", constNode),
+    constantZero(constNode),
+    ifCondition(ifNode, compNode),
+    elseBranch(ifNode, elseBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(elseBlock, inNode).
+
+// In else-branch of 'if (var != 0)', var must be zero
+mayBeZero(var, inNode) :-
+    comparison(compNode, var, "NotEqual", constNode),
+    constantZero(constNode),
+    ifCondition(ifNode, compNode),
+    elseBranch(ifNode, elseBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(elseBlock, inNode).
+
+// Divide-by-zero detection
+.decl divideByZeroUnsafe(divExpr:symbol, divisor:symbol, line:number, col:number)
+.decl divideByZeroPossiblyUnsafe(divExpr:symbol, divisor:symbol, line:number, col:number)
+
+// Provably unsafe: divisor is definitely zero
+divideByZeroUnsafe(divExpr, divisor, line, col) :-
+    division(divExpr, _, divisor),
+    constantZero(divisor),
+    reachable(divExpr),
+    node(divExpr, _, line, col, _, _).
+
+// Provably unsafe: divisor variable is assigned zero and reaches division
+divideByZeroUnsafe(divExpr, divisor, line, col) :-
+    division(divExpr, _, divisor),
+    use(var, divisor),
+    def(var, defNode),
+    edge(defNode, zeroNode),
+    constantZero(zeroNode),
+    reaches(var, defNode, divisor),
+    !cannotBeZero(var, divisor),
+    reachable(divExpr),
+    node(divExpr, _, line, col, _, _).
+
+// Possibly unsafe: divisor may be zero
+divideByZeroPossiblyUnsafe(divExpr, divisor, line, col) :-
+    division(divExpr, _, divisor),
+    use(var, divisor),
+    mayBeZero(var, divisor),
+    !cannotBeZero(var, divisor),
+    !divideByZeroUnsafe(divExpr, divisor, _, _),  // Don't double-report
+    reachable(divExpr),
+    node(divExpr, _, line, col, _, _).
+
+// ========================================
+// Null Dereference Safety Analysis
+// ========================================
+
+// Track which variables may be null
+.decl mayBeNull(var:symbol, atNode:symbol)
+.decl cannotBeNull(var:symbol, atNode:symbol)
+
+// A variable may be null if assigned from a null constant
+mayBeNull(var, atNode) :-
+    def(var, defNode),
+    edge(defNode, nullNode),
+    constantNull(nullNode),
+    reaches(var, defNode, atNode).
+
+// In then-branch of 'if (ptr != null)', ptr cannot be null
+cannotBeNull(var, inNode) :-
+    comparison(compNode, var, "NotEqual", constNode),
+    constantNull(constNode),
+    ifCondition(ifNode, compNode),
+    thenBranch(ifNode, thenBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(thenBlock, inNode).
+
+// In else-branch of 'if (ptr != null)', ptr must be null
+mayBeNull(var, inNode) :-
+    comparison(compNode, var, "NotEqual", constNode),
+    constantNull(constNode),
+    ifCondition(ifNode, compNode),
+    elseBranch(ifNode, elseBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(elseBlock, inNode).
+
+// In then-branch of 'if (ptr == null)', ptr must be null
+mayBeNull(var, inNode) :-
+    comparison(compNode, var, "Equal", constNode),
+    constantNull(constNode),
+    ifCondition(ifNode, compNode),
+    thenBranch(ifNode, thenBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(thenBlock, inNode).
+
+// In else-branch of 'if (ptr == null)', ptr cannot be null
+cannotBeNull(var, inNode) :-
+    comparison(compNode, var, "Equal", constNode),
+    constantNull(constNode),
+    ifCondition(ifNode, compNode),
+    elseBranch(ifNode, elseBlock),
+    reaches(var, _, inNode),
+    reachable(inNode),
+    edge(elseBlock, inNode).
+
+// After 'if (ptr == null) return;', ptr cannot be null in subsequent code
+cannotBeNull(var, afterNode) :-
+    comparison(compNode, var, "Equal", constNode),
+    constantNull(constNode),
+    ifCondition(ifNode, compNode),
+    thenBranch(ifNode, thenBlock),
+    edge(thenBlock, retNode),
+    ret(retNode),
+    edge(ifNode, afterNode),
+    reaches(var, _, afterNode),
+    reachable(afterNode).
+
+// Null dereference detection
+.decl nullDereferenceUnsafe(derefNode:symbol, var:symbol, line:number, col:number)
+.decl nullDereferencePossiblyUnsafe(derefNode:symbol, var:symbol, line:number, col:number)
+
+// Provably unsafe: dereferencing a variable that's definitely null
+nullDereferenceUnsafe(derefNode, var, line, col) :-
+    dereference(derefNode, var),
+    def(var, defNode),
+    edge(defNode, nullNode),
+    constantNull(nullNode),
+    reaches(var, defNode, derefNode),
+    !cannotBeNull(var, derefNode),
+    reachable(derefNode),
+    node(derefNode, _, line, col, _, _).
+
+// Possibly unsafe: dereferencing a variable that may be null
+nullDereferencePossiblyUnsafe(derefNode, var, line, col) :-
+    dereference(derefNode, var),
+    mayBeNull(var, derefNode),
+    !cannotBeNull(var, derefNode),
+    !nullDereferenceUnsafe(derefNode, var, _, _),  // Don't double-report
+    reachable(derefNode),
+    node(derefNode, _, line, col, _, _).
+
+// Output Relations
+// ----------------
+.output unneededAssignment
+.output redundantAssignment
+.output unconsumedAssignment
+.output writeOnlyVariable
+.output unreachableNode
+.output codeAfterReturn
+.output deadFunction
+.output computedValue
+.output deadBranch
+.output constantCondition
+.output deadLoop
+.output infiniteLoop
+.output divideByZeroUnsafe
+.output divideByZeroPossiblyUnsafe
+.output nullDereferenceUnsafe
+.output nullDereferencePossiblyUnsafe
+.output reachableFunction
+.output callEdge
+.output reachable
+.output reaches
+.output liveAfter
+.output liveBefore
+
+// Function Summary Outputs
+.output alwaysReturns
+.output mayNotReturn
+.output hasSideEffects
+.output codeAfterNonReturningCall
+
+
+
+// ========================================
+// Facts (from source code)
+// ========================================
+
+node("Global.getConstant.0", "MethodDeclaration", 5, 0, 10, 4).
+function("Global.getConstant.0", "Global", "getConstant").
+node("Global.getConstant.1", "BlockStatement", 5, 19, 10, 4).
+funcContains("Global.getConstant.0", "Global.getConstant.1").
+edge("Global.getConstant.0", "Global.getConstant.1").
+node("Global.getConstant.2", "ReturnStatement", 6, 4, 6, 14).
+funcContains("Global.getConstant.0", "Global.getConstant.2").
+edge("Global.getConstant.1", "Global.getConstant.2").
+ret("Global.getConstant.2").
+node("Global.getConstant.3", "ConstantExpression", 6, 11, 6, 13).
+funcContains("Global.getConstant.0", "Global.getConstant.3").
+edge("Global.getConstant.2", "Global.getConstant.3").
+constantValue("Global.getConstant.3", "42").
+node("Global.square.0", "MethodDeclaration", 10, 0, 15, 4).
+function("Global.square.0", "Global", "square").
+param("int", "Global.square.0").
+param("x", "Global.square.0").
+node("Global.square.1", "BlockStatement", 10, 19, 15, 4).
+funcContains("Global.square.0", "Global.square.1").
+edge("Global.square.0", "Global.square.1").
+node("Global.square.2", "ReturnStatement", 11, 4, 11, 17).
+funcContains("Global.square.0", "Global.square.2").
+edge("Global.square.1", "Global.square.2").
+ret("Global.square.2").
+node("Global.square.3", "BinaryExpression", 11, 11, 11, 17).
+funcContains("Global.square.0", "Global.square.3").
+edge("Global.square.2", "Global.square.3").
+node("Global.square.4", "IdentifierExpression", 11, 11, 11, 12).
+funcContains("Global.square.0", "Global.square.4").
+node("Global.square.5", "IdentifierExpression", 11, 15, 11, 16).
+funcContains("Global.square.0", "Global.square.5").
+binaryOp("Global.square.3", "Mul", "Global.square.4", "Global.square.5").
+edge("Global.square.3", "Global.square.4").
+use("x", "Global.square.4").
+edge("Global.square.4", "Global.square.5").
+use("x", "Global.square.5").
+node("Global.increment.0", "MethodDeclaration", 15, 0, 21, 4).
+function("Global.increment.0", "Global", "increment").
+param("int", "Global.increment.0").
+param("x", "Global.increment.0").
+node("Global.increment.1", "BlockStatement", 15, 22, 21, 4).
+funcContains("Global.increment.0", "Global.increment.1").
+edge("Global.increment.0", "Global.increment.1").
+node("Global.increment.2", "BinaryExpression", 16, 8, 16, 18).
+funcContains("Global.increment.0", "Global.increment.2").
+edge("Global.increment.1", "Global.increment.2").
+node("Global.increment.3", "IdentifierExpression", 16, 8, 16, 9).
+funcContains("Global.increment.0", "Global.increment.3").
+edge("Global.increment.2", "Global.increment.3").
+def("y", "Global.increment.2").
+use("y", "Global.increment.3").
+node("Global.increment.4", "BinaryExpression", 16, 12, 16, 18).
+funcContains("Global.increment.0", "Global.increment.4").
+edge("Global.increment.2", "Global.increment.4").
+node("Global.increment.5", "IdentifierExpression", 16, 12, 16, 13).
+funcContains("Global.increment.0", "Global.increment.5").
+node("Global.increment.6", "ConstantExpression", 16, 16, 16, 17).
+funcContains("Global.increment.0", "Global.increment.6").
+binaryOp("Global.increment.4", "Add", "Global.increment.5", "Global.increment.6").
+edge("Global.increment.4", "Global.increment.5").
+use("x", "Global.increment.5").
+edge("Global.increment.5", "Global.increment.6").
+constantValue("Global.increment.6", "1").
+node("Global.increment.7", "ReturnStatement", 17, 4, 17, 13).
+funcContains("Global.increment.0", "Global.increment.7").
+edge("Global.increment.2", "Global.increment.7").
+ret("Global.increment.7").
+node("Global.increment.8", "IdentifierExpression", 17, 11, 17, 12).
+funcContains("Global.increment.0", "Global.increment.8").
+edge("Global.increment.7", "Global.increment.8").
+use("y", "Global.increment.8").
+node("Global.printValue.0", "MethodDeclaration", 21, 0, 26, 4).
+function("Global.printValue.0", "Global", "printValue").
+param("int", "Global.printValue.0").
+param("x", "Global.printValue.0").
+node("Global.printValue.1", "BlockStatement", 21, 23, 26, 4).
+funcContains("Global.printValue.0", "Global.printValue.1").
+edge("Global.printValue.0", "Global.printValue.1").
+node("Global.getTrue.0", "MethodDeclaration", 26, 0, 30, 4).
+function("Global.getTrue.0", "Global", "getTrue").
+node("Global.getTrue.1", "BlockStatement", 26, 15, 30, 4).
+funcContains("Global.getTrue.0", "Global.getTrue.1").
+edge("Global.getTrue.0", "Global.getTrue.1").
+node("Global.getTrue.2", "ReturnStatement", 27, 4, 27, 13).
+funcContains("Global.getTrue.0", "Global.getTrue.2").
+edge("Global.getTrue.1", "Global.getTrue.2").
+ret("Global.getTrue.2").
+node("Global.getTrue.3", "ConstantExpression", 27, 11, 27, 12).
+funcContains("Global.getTrue.0", "Global.getTrue.3").
+edge("Global.getTrue.2", "Global.getTrue.3").
+constantValue("Global.getTrue.3", "1").
+node("Global.getFalse.0", "MethodDeclaration", 30, 0, 35, 4).
+function("Global.getFalse.0", "Global", "getFalse").
+node("Global.getFalse.1", "BlockStatement", 30, 16, 35, 4).
+funcContains("Global.getFalse.0", "Global.getFalse.1").
+edge("Global.getFalse.0", "Global.getFalse.1").
+node("Global.getFalse.2", "ReturnStatement", 31, 4, 31, 13).
+funcContains("Global.getFalse.0", "Global.getFalse.2").
+edge("Global.getFalse.1", "Global.getFalse.2").
+ret("Global.getFalse.2").
+node("Global.getFalse.3", "ConstantExpression", 31, 11, 31, 12).
+funcContains("Global.getFalse.0", "Global.getFalse.3").
+edge("Global.getFalse.2", "Global.getFalse.3").
+constantValue("Global.getFalse.3", "0").
+constantZero("Global.getFalse.3").
+node("Global.main.0", "MethodDeclaration", 35, 0, 63, 0).
+function("Global.main.0", "Global", "main").
+node("Global.main.1", "BlockStatement", 35, 12, 63, 0).
+funcContains("Global.main.0", "Global.main.1").
+edge("Global.main.0", "Global.main.1").
+node("Global.main.2", "BinaryExpression", 37, 8, 37, 30).
+funcContains("Global.main.0", "Global.main.2").
+edge("Global.main.1", "Global.main.2").
+node("Global.main.3", "IdentifierExpression", 37, 8, 37, 13).
+funcContains("Global.main.0", "Global.main.3").
+edge("Global.main.2", "Global.main.3").
+def("value", "Global.main.2").
+use("value", "Global.main.3").
+node("Global.main.4", "MethodCallExpression", 37, 16, 37, 30).
+funcContains("Global.main.0", "Global.main.4").
+edge("Global.main.2", "Global.main.4").
+call("Global.main.4", "getConstant").
+node("Global.main.5", "IdentifierExpression", 37, 16, 37, 27).
+funcContains("Global.main.0", "Global.main.5").
+edge("Global.main.4", "Global.main.5").
+use("getConstant", "Global.main.5").
+node("Global.main.6", "IfStatement", 40, 4, 48, 7).
+funcContains("Global.main.0", "Global.main.6").
+edge("Global.main.2", "Global.main.6").
+node("Global.main.7", "BinaryExpression", 40, 8, 40, 19).
+funcContains("Global.main.0", "Global.main.7").
+ifCondition("Global.main.6", "Global.main.7").
+node("Global.main.8", "BlockStatement", 40, 20, 43, 10).
+funcContains("Global.main.0", "Global.main.8").
+thenBranch("Global.main.6", "Global.main.8").
+node("Global.main.9", "BlockStatement", 43, 11, 48, 7).
+funcContains("Global.main.0", "Global.main.9").
+elseBranch("Global.main.6", "Global.main.9").
+node("Global.main.10", "IdentifierExpression", 40, 8, 40, 13).
+funcContains("Global.main.0", "Global.main.10").
+node("Global.main.11", "ConstantExpression", 40, 16, 40, 18).
+funcContains("Global.main.0", "Global.main.11").
+binaryOp("Global.main.7", "GreaterThan", "Global.main.10", "Global.main.11").
+comparison("Global.main.7", "value", "GreaterThan", "Global.main.11").
+edge("Global.main.6", "Global.main.7").
+binaryOp("Global.main.7", "GreaterThan", "Global.main.10", "Global.main.11").
+edge("Global.main.7", "Global.main.10").
+use("value", "Global.main.10").
+edge("Global.main.10", "Global.main.11").
+constantValue("Global.main.11", "40").
+edge("Global.main.7", "Global.main.8").
+node("Global.main.12", "BinaryExpression", 42, 12, 42, 32).
+funcContains("Global.main.0", "Global.main.12").
+edge("Global.main.8", "Global.main.12").
+node("Global.main.13", "IdentifierExpression", 42, 12, 42, 19).
+funcContains("Global.main.0", "Global.main.13").
+edge("Global.main.12", "Global.main.13").
+def("squared", "Global.main.12").
+use("squared", "Global.main.13").
+node("Global.main.14", "MethodCallExpression", 42, 22, 42, 32).
+funcContains("Global.main.0", "Global.main.14").
+edge("Global.main.12", "Global.main.14").
+call("Global.main.14", "square").
+node("Global.main.15", "IdentifierExpression", 42, 22, 42, 28).
+funcContains("Global.main.0", "Global.main.15").
+edge("Global.main.14", "Global.main.15").
+use("square", "Global.main.15").
+node("Global.main.16", "ConstantExpression", 42, 29, 42, 30).
+funcContains("Global.main.0", "Global.main.16").
+edge("Global.main.15", "Global.main.16").
+constantValue("Global.main.16", "5").
+node("Global.main.17", "ElseStatement", 43, 6, 48, 7).
+funcContains("Global.main.0", "Global.main.17").
+edge("Global.main.7", "Global.main.17").
+edge("Global.main.17", "Global.main.9").
+node("Global.main.18", "BinaryExpression", 48, 8, 48, 36).
+funcContains("Global.main.0", "Global.main.18").
+edge("Global.main.12", "Global.main.18").
+node("Global.main.19", "IdentifierExpression", 48, 8, 48, 19).
+funcContains("Global.main.0", "Global.main.19").
+edge("Global.main.18", "Global.main.19").
+def("incremented", "Global.main.18").
+use("incremented", "Global.main.19").
+node("Global.main.20", "MethodCallExpression", 48, 22, 48, 36).
+funcContains("Global.main.0", "Global.main.20").
+edge("Global.main.18", "Global.main.20").
+call("Global.main.20", "increment").
+node("Global.main.21", "IdentifierExpression", 48, 22, 48, 31).
+funcContains("Global.main.0", "Global.main.21").
+edge("Global.main.20", "Global.main.21").
+use("increment", "Global.main.21").
+node("Global.main.22", "ConstantExpression", 48, 32, 48, 34).
+funcContains("Global.main.0", "Global.main.22").
+edge("Global.main.21", "Global.main.22").
+constantValue("Global.main.22", "10").
+node("Global.main.23", "MethodCallExpression", 51, 4, 51, 28).
+funcContains("Global.main.0", "Global.main.23").
+edge("Global.main.18", "Global.main.23").
+call("Global.main.23", "printValue").
+node("Global.main.24", "IdentifierExpression", 51, 4, 51, 14).
+funcContains("Global.main.0", "Global.main.24").
+edge("Global.main.23", "Global.main.24").
+use("printValue", "Global.main.24").
+node("Global.main.25", "IdentifierExpression", 51, 15, 51, 26).
+funcContains("Global.main.0", "Global.main.25").
+edge("Global.main.24", "Global.main.25").
+use("incremented", "Global.main.25").
+node("Global.main.26", "IfStatement", 55, 4, 59, 6).
+funcContains("Global.main.0", "Global.main.26").
+edge("Global.main.23", "Global.main.26").
+node("Global.main.27", "MethodCallExpression", 55, 8, 55, 18).
+funcContains("Global.main.0", "Global.main.27").
+ifCondition("Global.main.26", "Global.main.27").
+node("Global.main.28", "BlockStatement", 55, 19, 59, 6).
+funcContains("Global.main.0", "Global.main.28").
+thenBranch("Global.main.26", "Global.main.28").
+edge("Global.main.26", "Global.main.27").
+call("Global.main.27", "getTrue").
+node("Global.main.29", "IdentifierExpression", 55, 8, 55, 15).
+funcContains("Global.main.0", "Global.main.29").
+edge("Global.main.27", "Global.main.29").
+use("getTrue", "Global.main.29").
+edge("Global.main.27", "Global.main.28").
+node("Global.main.30", "IfStatement", 59, 4, 62, 1).
+funcContains("Global.main.0", "Global.main.30").
+edge("Global.main.26", "Global.main.30").
+node("Global.main.31", "MethodCallExpression", 59, 8, 59, 19).
+funcContains("Global.main.0", "Global.main.31").
+ifCondition("Global.main.30", "Global.main.31").
+node("Global.main.32", "BlockStatement", 59, 20, 62, 1).
+funcContains("Global.main.0", "Global.main.32").
+thenBranch("Global.main.30", "Global.main.32").
+edge("Global.main.30", "Global.main.31").
+call("Global.main.31", "getFalse").
+node("Global.main.33", "IdentifierExpression", 59, 8, 59, 16).
+funcContains("Global.main.0", "Global.main.33").
+edge("Global.main.31", "Global.main.33").
+use("getFalse", "Global.main.33").
+edge("Global.main.31", "Global.main.32").

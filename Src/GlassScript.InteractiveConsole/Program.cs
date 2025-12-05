@@ -25,6 +25,37 @@ namespace GlassScript.InteractiveConsole
                 return;
             }
             
+            // Check Soufflé availability if --souffle flag is used
+            if (options.SouffleCommand != null)
+            {
+                var souffleCommand = options.SouffleCommand;
+                var engine = new SouffleEngine(souffleCommand);
+                
+                if (!engine.IsAvailable())
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.Error.WriteLine("================================================================================");
+                    Console.Error.WriteLine("ERROR: Soufflé is not available");
+                    Console.Error.WriteLine("================================================================================");
+                    Console.Error.WriteLine();
+                    Console.Error.WriteLine($"The command '{souffleCommand}' is not available or failed to execute.");
+                    Console.Error.WriteLine();
+                    Console.Error.WriteLine("Running the generated Datalog facts and rules requires Soufflé.");
+                    Console.Error.WriteLine("Please provide the correct command using the --souffle switch.");
+                    Console.Error.WriteLine();
+                    Console.Error.WriteLine("Example: --souffle \"wsl -- souffle\"");
+                    Console.Error.WriteLine("         --souffle souffle");
+                    Console.Error.WriteLine();
+                    Console.Error.WriteLine(engine.GetInstallationInstructions());
+                    Console.Error.WriteLine("================================================================================");
+                    Console.ForegroundColor = ConsoleColor.Gray;
+                    return;
+                }
+                
+                Console.WriteLine($"Using Soufflé command: {souffleCommand}");
+                Console.WriteLine();
+            }
+            
             if (options.InputFile != null)
             {
                 // File mode
@@ -48,6 +79,18 @@ namespace GlassScript.InteractiveConsole
                 if (arg == "-v" || arg == "--verbose")
                 {
                     options.Verbose = true;
+                }
+                else if (arg == "-s" || arg == "--souffle")
+                {
+                    if (i + 1 < args.Length)
+                    {
+                        options.SouffleCommand = args[++i];
+                    }
+                    else
+                    {
+                        Console.Error.WriteLine("Error: -s/--souffle requires a command string");
+                        options.ShowHelp = true;
+                    }
                 }
                 else if (arg == "-o" || arg == "--output")
                 {
@@ -87,6 +130,8 @@ namespace GlassScript.InteractiveConsole
             Console.WriteLine();
             Console.WriteLine("Options:");
             Console.WriteLine("  -v, --verbose         Print tokens during compilation");
+            Console.WriteLine("  -s, --souffle <cmd>   Execute analysis with Soufflé using the specified command");
+            Console.WriteLine("                        (default: 'wsl -- souffle' on Windows)");
             Console.WriteLine("  -o, --output <dir>    Output directory for generated files (default: same as input)");
             Console.WriteLine("  -h, --help            Show this help message");
             Console.WriteLine();
@@ -223,6 +268,106 @@ namespace GlassScript.InteractiveConsole
             Console.WriteLine("Compilation successful!");
             Console.WriteLine();
             Console.WriteLine(analysisRunner.GenerateUsageInstructions());
+            
+            // Execute Soufflé analysis if --souffle flag is set
+            if (options.SouffleCommand != null)
+            {
+                Console.WriteLine();
+                Console.WriteLine("========================================");
+                Console.WriteLine("Running Soufflé Analysis...");
+                Console.WriteLine("========================================");
+                Console.WriteLine();
+                
+                try
+                {
+                    var engine = new SouffleEngine(options.SouffleCommand);
+                    var results = engine.ExecuteFile(analysisFile);
+                    
+                    // Convert to error entries for consistent formatting
+                    var errors = AnalysisErrorConverter.ConvertToErrors(results, sourceCode).ToList();
+                    
+                    if (errors.Count == 0)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("? No issues found!");
+                        Console.ForegroundColor = ConsoleColor.Gray;
+                    }
+                    else
+                    {
+                        Console.WriteLine($"Found {errors.Count} issue(s):\n");
+                        
+                        // Group by severity
+                        var errorGroups = errors.GroupBy(e => e.Severity)
+                            .OrderBy(g => g.Key);
+                        
+                        foreach (var group in errorGroups)
+                        {
+                            // Print severity header
+                            Console.ForegroundColor = group.Key switch
+                            {
+                                Severity.Error => ConsoleColor.Red,
+                                Severity.Fatal => ConsoleColor.Red,
+                                Severity.Warning => ConsoleColor.Yellow,
+                                _ => ConsoleColor.Cyan
+                            };
+                            
+                            var severityLabel = group.Key == Severity.Error || group.Key == Severity.Fatal ? "Error" : 
+                                               group.Key == Severity.Warning ? "Warning" : "Info";
+                            Console.WriteLine($"{severityLabel}s ({group.Count()}):");
+                            Console.WriteLine(new string('=', 60));
+                            Console.ForegroundColor = ConsoleColor.Gray;
+                            
+                            // Print each error in the group
+                            foreach (var error in group.OrderBy(e => e.Span.Start.Line)
+                                .ThenBy(e => e.Span.Start.Column))
+                            {
+                                WriteError(error);
+                                Console.WriteLine();
+                            }
+                        }
+                    }
+                    
+                    // Save results to file
+                    string resultsFile = Path.Combine(outputDir, baseName + ".analysis-results.txt");
+                    using (var writer = new StreamWriter(resultsFile))
+                    {
+                        if (errors.Count == 0)
+                        {
+                            writer.WriteLine("No issues found.");
+                        }
+                        else
+                        {
+                            writer.WriteLine($"Analysis Results - {errors.Count} issue(s) found");
+                            writer.WriteLine(new string('=', 70));
+                            writer.WriteLine();
+                            
+                            foreach (var error in errors.OrderBy(e => e.Span.Start.Line)
+                                .ThenBy(e => e.Span.Start.Column))
+                            {
+                                writer.WriteLine($"{error.Severity} at {error.Span}: {error.Message}");
+                                if (error.Lines.Length > 0)
+                                {
+                                    writer.WriteLine(error.Lines.First());
+                                    writer.WriteLine(new string(' ', error.Span.Start.Column) + 
+                                        new string('^', Math.Max(1, error.Span.Length)));
+                                }
+                                writer.WriteLine();
+                            }
+                        }
+                    }
+                    Console.WriteLine($"\nAnalysis results saved to: {resultsFile}");
+                }
+                catch (Exception ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.Error.WriteLine($"Error running analysis: {ex.Message}");
+                    Console.ForegroundColor = ConsoleColor.Gray;
+                    if (options.Verbose)
+                    {
+                        Console.Error.WriteLine(ex.StackTrace);
+                    }
+                }
+            }
         }
 
         private static void RunRepl(CommandLineOptions options)
@@ -339,6 +484,49 @@ namespace GlassScript.InteractiveConsole
                         
                         Console.WriteLine(new string('-', Console.WindowWidth / 3));
                         Console.WriteLine($"Files written to: {currentDir}");
+                        
+                        // Execute Soufflé analysis if --souffle flag is set
+                        if (options.SouffleCommand != null)
+                        {
+                            Console.WriteLine(new string('-', Console.WindowWidth / 3));
+                            Console.WriteLine("Running Soufflé Analysis...");
+                            Console.WriteLine();
+                            
+                            try
+                            {
+                                var engine = new SouffleEngine(options.SouffleCommand);
+                                string souffleFile = Path.Combine(currentDir, baseName + ".souffle.dl");
+                                var results = engine.ExecuteFile(souffleFile);
+                                
+                                // Convert to error entries
+                                var errors = AnalysisErrorConverter.ConvertToErrors(results, sourceCode).ToList();
+                                
+                                if (errors.Count == 0)
+                                {
+                                    Console.ForegroundColor = ConsoleColor.Green;
+                                    Console.WriteLine("? No issues found!");
+                                    Console.ForegroundColor = ConsoleColor.Gray;
+                                }
+                                else
+                                {
+                                    Console.WriteLine($"Found {errors.Count} issue(s):");
+                                    Console.WriteLine();
+                                    
+                                    foreach (var error in errors.OrderBy(e => e.Span.Start.Line)
+                                        .ThenBy(e => e.Span.Start.Column))
+                                    {
+                                        WriteError(error);
+                                        Console.WriteLine();
+                                    }
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.ForegroundColor = ConsoleColor.Red;
+                                Console.Error.WriteLine($"Error running analysis: {ex.Message}");
+                                Console.ForegroundColor = ConsoleColor.Gray;
+                            }
+                        }
                     }
                 }
 
@@ -376,6 +564,7 @@ namespace GlassScript.InteractiveConsole
     internal class CommandLineOptions
     {
         public bool Verbose { get; set; }
+        public string? SouffleCommand { get; set; }
         public string? OutputDirectory { get; set; }
         public string? InputFile { get; set; }
         public bool ShowHelp { get; set; }

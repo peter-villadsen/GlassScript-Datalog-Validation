@@ -1,0 +1,91 @@
+// ========================================
+// Structural Datalog Facts
+// Represents the static AST structure
+// Uses structured IDs for separate compilation
+// ========================================
+
+func("Global.getConstant.0", "null", "getConstant", "Object").
+block("Global.getConstant.1", "Global.getConstant.0").
+func("Global.square.0", "null", "square", "Object").
+param("Global.square.1", "Global.square.0", "int", "Object").
+param("Global.square.2", "Global.square.0", "x", "Object").
+block("Global.square.3", "Global.square.0").
+func("Global.increment.0", "null", "increment", "Object").
+param("Global.increment.1", "Global.increment.0", "int", "Object").
+param("Global.increment.2", "Global.increment.0", "x", "Object").
+block("Global.increment.3", "Global.increment.0").
+assignment("Global.increment.4", "Global.increment.3", "Assign").
+assignTarget("Global.increment.5", "Global.increment.4").
+identifier("Global.increment.5", "Global.increment.4", "y").
+assignValue("Global.increment.6", "Global.increment.4").
+arithmetic("Global.increment.6", "Global.increment.4", "Add").
+leftOperand("Global.increment.7", "Global.increment.6").
+identifier("Global.increment.7", "Global.increment.6", "x").
+rightOperand("Global.increment.8", "Global.increment.6").
+intLiteral("Global.increment.8", "Global.increment.6", 1).
+func("Global.printValue.0", "null", "printValue", "Object").
+param("Global.printValue.1", "Global.printValue.0", "int", "Object").
+param("Global.printValue.2", "Global.printValue.0", "x", "Object").
+block("Global.printValue.3", "Global.printValue.0").
+func("Global.getTrue.0", "null", "getTrue", "Object").
+block("Global.getTrue.1", "Global.getTrue.0").
+func("Global.getFalse.0", "null", "getFalse", "Object").
+block("Global.getFalse.1", "Global.getFalse.0").
+func("Global.main.0", "null", "main", "Object").
+block("Global.main.1", "Global.main.0").
+assignment("Global.main.2", "Global.main.1", "Assign").
+assignTarget("Global.main.3", "Global.main.2").
+identifier("Global.main.3", "Global.main.2", "value").
+assignValue("Global.main.4", "Global.main.2").
+methodCall("Global.main.4", "Global.main.2").
+callTarget("Global.main.5", "Global.main.4").
+identifier("Global.main.5", "Global.main.4", "getConstant").
+ifStmt("Global.main.6", "Global.main.1").
+ifPredicate("Global.main.7", "Global.main.6").
+logical("Global.main.7", "Global.main.6", "GreaterThan").
+leftOperand("Global.main.8", "Global.main.7").
+identifier("Global.main.8", "Global.main.7", "value").
+rightOperand("Global.main.9", "Global.main.7").
+intLiteral("Global.main.9", "Global.main.7", 40).
+thenBranch("Global.main.10", "Global.main.6").
+block("Global.main.10", "Global.main.6").
+assignment("Global.main.11", "Global.main.10", "Assign").
+assignTarget("Global.main.12", "Global.main.11").
+identifier("Global.main.12", "Global.main.11", "squared").
+assignValue("Global.main.13", "Global.main.11").
+methodCall("Global.main.13", "Global.main.11").
+callTarget("Global.main.14", "Global.main.13").
+identifier("Global.main.14", "Global.main.13", "square").
+callArgument("Global.main.15", "Global.main.13", 0).
+intLiteral("Global.main.15", "Global.main.13", 5).
+elseStmt("Global.main.16", "Global.main.6").
+elseBranch("Global.main.17", "Global.main.16").
+block("Global.main.17", "Global.main.16").
+assignment("Global.main.18", "Global.main.1", "Assign").
+assignTarget("Global.main.19", "Global.main.18").
+identifier("Global.main.19", "Global.main.18", "incremented").
+assignValue("Global.main.20", "Global.main.18").
+methodCall("Global.main.20", "Global.main.18").
+callTarget("Global.main.21", "Global.main.20").
+identifier("Global.main.21", "Global.main.20", "increment").
+callArgument("Global.main.22", "Global.main.20", 0).
+intLiteral("Global.main.22", "Global.main.20", 10).
+methodCall("Global.main.23", "Global.main.1").
+callTarget("Global.main.24", "Global.main.23").
+identifier("Global.main.24", "Global.main.23", "printValue").
+callArgument("Global.main.25", "Global.main.23", 0).
+identifier("Global.main.25", "Global.main.23", "incremented").
+ifStmt("Global.main.26", "Global.main.1").
+ifPredicate("Global.main.27", "Global.main.26").
+methodCall("Global.main.27", "Global.main.26").
+callTarget("Global.main.28", "Global.main.27").
+identifier("Global.main.28", "Global.main.27", "getTrue").
+thenBranch("Global.main.29", "Global.main.26").
+block("Global.main.29", "Global.main.26").
+ifStmt("Global.main.30", "Global.main.1").
+ifPredicate("Global.main.31", "Global.main.30").
+methodCall("Global.main.31", "Global.main.30").
+callTarget("Global.main.32", "Global.main.31").
+identifier("Global.main.32", "Global.main.31", "getFalse").
+thenBranch("Global.main.33", "Global.main.30").
+block("Global.main.33", "Global.main.30").

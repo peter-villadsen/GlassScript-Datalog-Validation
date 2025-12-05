@@ -59,7 +59,7 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine(DeclareRelation("dereference", ("derefNode", "symbol"), ("var", "symbol")));
             sb.AppendLine(DeclareRelation("binaryOp", ("exprNode", "symbol"), ("operator", "symbol"), ("leftOperand", "symbol"), ("rightOperand", "symbol")));
             sb.AppendLine(DeclareRelation("loopCondition", ("loopNode", "symbol"), ("predicateNode", "symbol")));
-            sb.AppendLine(DeclareRelation("contains", ("funcId", "symbol"), ("nodeId", "symbol")));
+            sb.AppendLine(DeclareRelation("funcContains", ("funcId", "symbol"), ("nodeId", "symbol")));
             sb.AppendLine();
             
             // Derived relations
@@ -90,7 +90,7 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine();
             sb.AppendLine("functionReturn(funcId, retNode) :-");
             sb.AppendLine("    ret(retNode),");
-            sb.AppendLine("    contains(funcId, retNode).");
+            sb.AppendLine("    funcContains(funcId, retNode).");
             sb.AppendLine();
             
             // alwaysReturns: function has return statement on all paths
@@ -123,17 +123,24 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine();
             sb.AppendLine("// Function has side effects if it contains a function call");
             sb.AppendLine("hasSideEffects(funcId) :-");
-            sb.AppendLine("    contains(funcId, callSite),");
+            sb.AppendLine("    funcContains(funcId, callSite),");
             sb.AppendLine("    call(callSite, _).");
             sb.AppendLine();
             sb.AppendLine("// Function has side effects if it contains a definition (assignment)");
             sb.AppendLine("hasSideEffects(funcId) :-");
-            sb.AppendLine("    contains(funcId, defNode),");
+            sb.AppendLine("    funcContains(funcId, defNode),");
             sb.AppendLine("    def(_, defNode),");
             sb.AppendLine("    !param(_, defNode).  // Exclude parameter declarations");
             sb.AppendLine();
             
             // constantReturn: function always returns the same constant value
+            // NOTE: Temporarily disabled due to stratification issue (cyclic negation)
+            // The issue: constantReturn depends on !hasMultipleReturnValues,
+            // hasMultipleReturnValues depends on returnValue,
+            // returnValue depends on computedValue,
+            // computedValue can depend on constantReturn (via function calls),
+            // creating a cycle with negation that Soufflé cannot stratify.
+            /*
             sb.AppendLine("// Function returns a constant if all return statements return the same value");
             sb.AppendLine(DeclareRelation("returnValue", ("retNode", "symbol"), ("value", "number")));
             sb.AppendLine(DeclareRelation("constantReturn", ("funcId", "symbol"), ("value", "number")));
@@ -161,6 +168,7 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine("    ret1 != ret2,");
             sb.AppendLine("    val1 != val2.");
             sb.AppendLine();
+            */
             
             // Apply function summaries at call sites
             sb.AppendLine("// Apply function summaries at call sites");
@@ -179,11 +187,14 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine();
             
             sb.AppendLine("// Propagate constant return values");
+            sb.AppendLine("// Temporarily disabled due to stratification issue");
+            /*
             sb.AppendLine("// If a function always returns a constant, its call site has that computed value");
             sb.AppendLine("computedValue(callSite, val) :-");
             sb.AppendLine("    callEdge(callSite, targetFunc),");
             sb.AppendLine("    constantReturn(targetFunc, val).");
             sb.AppendLine();
+            */
             
             // CFG reachability
             sb.AppendLine("// CFG Reachability: which nodes are reachable from entry points");
@@ -877,7 +888,7 @@ namespace GlassScript.Language.Analysis
             sb.AppendLine(DeclareOutput("alwaysReturns"));
             sb.AppendLine(DeclareOutput("mayNotReturn"));
             sb.AppendLine(DeclareOutput("hasSideEffects"));
-            sb.AppendLine(DeclareOutput("constantReturn"));
+            // sb.AppendLine(DeclareOutput("constantReturn")); // Disabled due to stratification issue
             sb.AppendLine(DeclareOutput("codeAfterNonReturningCall"));
             sb.AppendLine();
             

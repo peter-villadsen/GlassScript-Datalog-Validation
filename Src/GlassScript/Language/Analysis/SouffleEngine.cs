@@ -10,15 +10,31 @@ namespace GlassScript.Language.Analysis
     /// </summary>
     public class SouffleEngine : IDatalogEngine
     {
-        private readonly string _soufflePath;
+        private readonly string _souffleCommand;
+        private readonly string _fileName;
+        private readonly string _arguments;
         
         public SouffleEngine() : this("souffle")
         {
         }
         
-        public SouffleEngine(string soufflePath)
+        public SouffleEngine(string souffleCommand)
         {
-            _soufflePath = soufflePath;
+            _souffleCommand = souffleCommand;
+            
+            // Parse command into filename and arguments
+            // e.g., "wsl -- souffle" becomes fileName="wsl", arguments="-- souffle"
+            var parts = souffleCommand.Trim().Split(new[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 0)
+            {
+                _fileName = parts[0];
+                _arguments = parts.Length > 1 ? parts[1] : string.Empty;
+            }
+            else
+            {
+                _fileName = "souffle";
+                _arguments = string.Empty;
+            }
         }
         
         public DatalogResults Execute(string program)
@@ -35,31 +51,7 @@ namespace GlassScript.Language.Analysis
             
             try
             {
-                // Execute souffle with -D- flag (output to stdout)
-                var startInfo = new ProcessStartInfo
-                {
-                    FileName = _soufflePath,
-                    Arguments = $"-D- \"{tempFile}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                
-                using (var process = Process.Start(startInfo)!)
-                {
-                    var output = process.StandardOutput.ReadToEnd();
-                    var error = process.StandardError.ReadToEnd();
-                    process.WaitForExit();
-                    
-                    if (process.ExitCode != 0)
-                    {
-                        throw new InvalidOperationException(
-                            $"Soufflé execution failed with exit code {process.ExitCode}:\n{error}");
-                    }
-                    
-                    return ParseSouffleOutput(output);
-                }
+                return ExecuteFile(tempFile);
             }
             finally
             {
@@ -71,14 +63,92 @@ namespace GlassScript.Language.Analysis
             }
         }
         
+        /// <summary>
+        /// Executes a Datalog file that already exists on disk.
+        /// </summary>
+        public DatalogResults ExecuteFile(string filePath)
+        {
+            if (!IsAvailable())
+            {
+                throw new InvalidOperationException(
+                    "Soufflé is not installed or not in PATH. " + GetInstallationInstructions());
+            }
+            
+            // Convert Windows path to WSL path if using WSL
+            string processedPath = filePath;
+            if (_fileName.Equals("wsl", StringComparison.OrdinalIgnoreCase))
+            {
+                processedPath = ConvertToWslPath(filePath);
+            }
+            
+            // Execute souffle with -D- flag (output to stdout)
+            var arguments = string.IsNullOrEmpty(_arguments) 
+                ? $"-D- \"{processedPath}\""
+                : $"{_arguments} -D- \"{processedPath}\"";
+                
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = _fileName,
+                Arguments = arguments,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            
+            using (var process = Process.Start(startInfo)!)
+            {
+                var output = process.StandardOutput.ReadToEnd();
+                var error = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                
+                if (process.ExitCode != 0)
+                {
+                    throw new InvalidOperationException(
+                        $"Soufflé execution failed with exit code {process.ExitCode}:\n{error}");
+                }
+                
+                return ParseSouffleOutput(output);
+            }
+        }
+        
+        /// <summary>
+        /// Converts a Windows path to WSL path format.
+        /// Example: C:\Users\file.txt -> /mnt/c/Users/file.txt
+        /// </summary>
+        private static string ConvertToWslPath(string windowsPath)
+        {
+            if (string.IsNullOrEmpty(windowsPath))
+                return windowsPath;
+                
+            // Get full path
+            string fullPath = Path.GetFullPath(windowsPath);
+            
+            // Convert backslashes to forward slashes
+            string unixPath = fullPath.Replace('\\', '/');
+            
+            // Convert drive letter (C:) to /mnt/c format
+            if (unixPath.Length >= 2 && unixPath[1] == ':')
+            {
+                char driveLetter = char.ToLower(unixPath[0]);
+                unixPath = $"/mnt/{driveLetter}{unixPath.Substring(2)}";
+            }
+            
+            return unixPath;
+        }
+        
         public bool IsAvailable()
         {
             try
             {
+                var arguments = string.IsNullOrEmpty(_arguments)
+                    ? "--version"
+                    : $"{_arguments} --version";
+                    
                 var startInfo = new ProcessStartInfo
                 {
-                    FileName = _soufflePath,
-                    Arguments = "--version",
+                    FileName = _fileName,
+                    Arguments = arguments,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
