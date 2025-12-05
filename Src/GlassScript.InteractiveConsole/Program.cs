@@ -49,10 +49,6 @@ namespace GlassScript.InteractiveConsole
                 {
                     options.Verbose = true;
                 }
-                else if (arg == "-e" || arg == "--evaluate")
-                {
-                    options.Evaluate = true;
-                }
                 else if (arg == "-o" || arg == "--output")
                 {
                     if (i + 1 < args.Length)
@@ -91,7 +87,6 @@ namespace GlassScript.InteractiveConsole
             Console.WriteLine();
             Console.WriteLine("Options:");
             Console.WriteLine("  -v, --verbose         Print tokens during compilation");
-            Console.WriteLine("  -e, --evaluate        Run Datalog analysis with Sharpalog and show results");
             Console.WriteLine("  -o, --output <dir>    Output directory for generated files (default: same as input)");
             Console.WriteLine("  -h, --help            Show this help message");
             Console.WriteLine();
@@ -228,49 +223,6 @@ namespace GlassScript.InteractiveConsole
             Console.WriteLine("Compilation successful!");
             Console.WriteLine();
             Console.WriteLine(analysisRunner.GenerateUsageInstructions());
-            
-            // Run Sharpalog analysis if --evaluate flag is set
-            if (options.Evaluate)
-            {
-                Console.WriteLine();
-                Console.WriteLine("========================================");
-                Console.WriteLine("Running Sharpalog Analysis...");
-                Console.WriteLine("========================================");
-                Console.WriteLine();
-                
-                try
-                {
-                    var sharpalogRunner = new DatalogAnalysisRunner(DatalogDialect.Sharpalog);
-                    var sharpalogProgram = sharpalogRunner.GenerateCompleteProgram(ast);
-                    var engine = new SharpalogEngine();
-                    
-                    if (!engine.IsAvailable())
-                    {
-                        Console.Error.WriteLine("Error: Sharpalog is not available.");
-                        Console.Error.WriteLine(engine.GetInstallationInstructions());
-                    }
-                    else
-                    {
-                        var results = engine.Execute(sharpalogProgram);
-                        
-                        // Format and save results
-                        var resultsText = FormatAnalysisResults(results, sourceCode);
-                        string resultsFile = Path.Combine(outputDir, baseName + ".dl.Results.txt");
-                        File.WriteAllText(resultsFile, resultsText);
-                        Console.WriteLine($"  Analysis results: {resultsFile}");
-                        Console.WriteLine();
-                        Console.WriteLine(resultsText);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"Error running analysis: {ex.Message}");
-                    if (options.Verbose)
-                    {
-                        Console.Error.WriteLine(ex.StackTrace);
-                    }
-                }
-            }
         }
 
         private static void RunRepl(CommandLineOptions options)
@@ -280,10 +232,6 @@ namespace GlassScript.InteractiveConsole
 
             Console.WriteLine("GlassScript Interactive REPL");
             Console.WriteLine("Type code to analyze (Ctrl+C to exit)");
-            if (options.Evaluate)
-            {
-                Console.WriteLine("Evaluation mode: Sharpalog analysis will run automatically");
-            }
             Console.WriteLine();
 
             while (true)
@@ -391,81 +339,11 @@ namespace GlassScript.InteractiveConsole
                         
                         Console.WriteLine(new string('-', Console.WindowWidth / 3));
                         Console.WriteLine($"Files written to: {currentDir}");
-                        
-                        // Run Sharpalog analysis if --evaluate flag is set
-                        if (options.Evaluate)
-                        {
-                            Console.WriteLine(new string('-', Console.WindowWidth / 3));
-                            Console.WriteLine("Running Sharpalog Analysis...");
-                            Console.WriteLine();
-                            
-                            try
-                            {
-                                var sharpalogRunner = new DatalogAnalysisRunner(DatalogDialect.Sharpalog);
-                                var sharpalogProgram = sharpalogRunner.GenerateCompleteProgram(ast);
-                                var engine = new SharpalogEngine();
-                                
-                                if (!engine.IsAvailable())
-                                {
-                                    Console.Error.WriteLine("Error: Sharpalog is not available.");
-                                    Console.Error.WriteLine(engine.GetInstallationInstructions());
-                                }
-                                else
-                                {
-                                    var results = engine.Execute(sharpalogProgram);
-                                    var resultsText = FormatAnalysisResults(results, sourceCode);
-                                    Console.WriteLine(resultsText);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Console.Error.WriteLine($"Error running analysis: {ex.Message}");
-                            }
-                        }
                     }
                 }
 
                 Console.WriteLine(new string('-', Console.WindowWidth / 2));
             }
-        }
-
-        private static string FormatAnalysisResults(DatalogResults results, SourceCode sourceCode)
-        {
-            var sb = new StringBuilder();
-            
-            sb.AppendLine("========================================");
-            sb.AppendLine("Datalog Analysis Results");
-            sb.AppendLine("========================================");
-            sb.AppendLine();
-            
-            // Get all relation names and sort them
-            var relationNames = results.GetRelationNames().OrderBy(n => n).ToList();
-            
-            if (relationNames.Count == 0)
-            {
-                sb.AppendLine("No results found.");
-                return sb.ToString();
-            }
-            
-            foreach (var relationName in relationNames)
-            {
-                var tuples = results.GetTuples(relationName).ToList();
-                
-                if (tuples.Count == 0)
-                    continue;
-                
-                sb.AppendLine($"--- {relationName} ({tuples.Count} result{(tuples.Count == 1 ? "" : "s")}) ---");
-                sb.AppendLine();
-                
-                foreach (var tuple in tuples)
-                {
-                    sb.AppendLine($"  {relationName}({string.Join(", ", tuple.Select(t => $"\"{t}\""))})");
-                }
-                
-                sb.AppendLine();
-            }
-            
-            return sb.ToString();
         }
 
         private static void WriteError(ErrorEntry error)
@@ -498,7 +376,6 @@ namespace GlassScript.InteractiveConsole
     internal class CommandLineOptions
     {
         public bool Verbose { get; set; }
-        public bool Evaluate { get; set; }
         public string? OutputDirectory { get; set; }
         public string? InputFile { get; set; }
         public bool ShowHelp { get; set; }

@@ -7,10 +7,6 @@ namespace GlassScript.Language.Analysis
     /// </summary>
     public interface IDatalogEngine
     {
-        /// <summary>
-        /// Gets the dialect this engine supports.
-        /// </summary>
-        DatalogDialect Dialect { get; }
         
         /// <summary>
         /// Executes a Datalog program and returns the results.

@@ -12,8 +12,6 @@ namespace GlassScript.Language.Analysis
     {
         private readonly string _soufflePath;
         
-        public DatalogDialect Dialect => DatalogDialect.Souffle;
-        
         public SouffleEngine() : this("souffle")
         {
         }
@@ -118,10 +116,7 @@ namespace GlassScript.Language.Analysis
 
 2. Ensure 'souffle' is in your PATH
 
-3. Verify installation: souffle --version
-
-Note: Soufflé provides advanced features and optimizations, but requires
-external installation. For a pure C# solution, consider using Sharpalog instead.";
+3. Verify installation: souffle --version";
         }
         
         private DatalogResults ParseSouffleOutput(string output)

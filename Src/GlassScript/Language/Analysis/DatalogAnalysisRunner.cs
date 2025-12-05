@@ -10,21 +10,10 @@ namespace GlassScript.Language.Analysis
     /// <summary>
     /// Combines facts and rules to produce a complete Soufflé program for analysis.
     /// Can also format analysis results for display.
-    /// Supports multiple Datalog dialects (Soufflé, Sharpalog).
     /// </summary>
     public sealed class DatalogAnalysisRunner
     {
         private readonly DataLogFactGenerator _factGen = new DataLogFactGenerator();
-        private readonly DatalogDialect _dialect;
-        
-        public DatalogAnalysisRunner() : this(DatalogDialect.Souffle)
-        {
-        }
-        
-        public DatalogAnalysisRunner(DatalogDialect dialect)
-        {
-            _dialect = dialect;
-        }
         
         /// <summary>
         /// Generates a complete Datalog program (rules + facts) for the given AST.
@@ -33,7 +22,7 @@ namespace GlassScript.Language.Analysis
         {
             var sb = new StringBuilder();
             
-            var rulesGen = new DatalogRulesGenerator(_dialect);
+            var rulesGen = new DatalogRulesGenerator();
             
             // Add rules
             sb.AppendLine(rulesGen.GenerateRules());
