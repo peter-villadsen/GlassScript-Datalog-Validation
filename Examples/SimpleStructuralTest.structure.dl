@@ -1,0 +1,18 @@
+// ========================================
+// Structural Datalog Facts
+// Represents the static AST structure
+// Uses structured IDs for separate compilation
+// ========================================
+
+func("Global.foo.0", "null", "foo", "Object").
+block("Global.foo.1", "Global.foo.0").
+func("Global.bar.0", "null", "bar", "Object").
+block("Global.bar.1", "Global.bar.0").
+methodCall("Global.bar.2", "Global.bar.1").
+callTarget("Global.bar.3", "Global.bar.2").
+identifier("Global.bar.3", "Global.bar.2", "foo").
+func("Global.main.0", "null", "main", "Object").
+block("Global.main.1", "Global.main.0").
+methodCall("Global.main.2", "Global.main.1").
+callTarget("Global.main.3", "Global.main.2").
+identifier("Global.main.3", "Global.main.2", "bar").

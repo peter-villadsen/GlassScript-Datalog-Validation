@@ -1,0 +1,87 @@
+node("Global.getFortyTwo.0", "MethodDeclaration", 4, 0, 8, 4).
+function("Global.getFortyTwo.0", "Global", "getFortyTwo").
+node("Global.getFortyTwo.1", "BlockStatement", 4, 19, 8, 4).
+contains("Global.getFortyTwo.0", "Global.getFortyTwo.1").
+edge("Global.getFortyTwo.0", "Global.getFortyTwo.1").
+node("Global.getFortyTwo.2", "ReturnStatement", 5, 4, 5, 14).
+contains("Global.getFortyTwo.0", "Global.getFortyTwo.2").
+edge("Global.getFortyTwo.1", "Global.getFortyTwo.2").
+ret("Global.getFortyTwo.2").
+node("Global.getFortyTwo.3", "ConstantExpression", 5, 11, 5, 13).
+contains("Global.getFortyTwo.0", "Global.getFortyTwo.3").
+edge("Global.getFortyTwo.2", "Global.getFortyTwo.3").
+constantValue("Global.getFortyTwo.3", "42")
+node("Global.main.0", "MethodDeclaration", 8, 0, 18, 0).
+function("Global.main.0", "Global", "main").
+node("Global.main.1", "BlockStatement", 8, 12, 18, 0).
+contains("Global.main.0", "Global.main.1").
+edge("Global.main.0", "Global.main.1").
+node("Global.main.2", "BinaryExpression", 9, 8, 9, 26).
+contains("Global.main.0", "Global.main.2").
+edge("Global.main.1", "Global.main.2").
+node("Global.main.3", "IdentifierExpression", 9, 8, 9, 9).
+contains("Global.main.0", "Global.main.3").
+edge("Global.main.2", "Global.main.3").
+def("x", "Global.main.2").
+use("x", "Global.main.3").
+node("Global.main.4", "MethodCallExpression", 9, 12, 9, 26).
+contains("Global.main.0", "Global.main.4").
+edge("Global.main.2", "Global.main.4").
+call("Global.main.4", "getFortyTwo").
+node("Global.main.5", "IdentifierExpression", 9, 12, 9, 23).
+contains("Global.main.0", "Global.main.5").
+edge("Global.main.4", "Global.main.5").
+use("getFortyTwo", "Global.main.5").
+node("Global.main.6", "IfStatement", 12, 4, 17, 1).
+contains("Global.main.0", "Global.main.6").
+edge("Global.main.2", "Global.main.6").
+node("Global.main.7", "BinaryExpression", 12, 8, 12, 15).
+contains("Global.main.0", "Global.main.7").
+ifCondition("Global.main.6", "Global.main.7")
+node("Global.main.8", "BlockStatement", 12, 16, 14, 10).
+contains("Global.main.0", "Global.main.8").
+thenBranch("Global.main.6", "Global.main.8")
+node("Global.main.9", "BlockStatement", 14, 11, 17, 1).
+contains("Global.main.0", "Global.main.9").
+elseBranch("Global.main.6", "Global.main.9")
+node("Global.main.10", "IdentifierExpression", 12, 8, 12, 9).
+contains("Global.main.0", "Global.main.10").
+node("Global.main.11", "ConstantExpression", 12, 12, 12, 14).
+contains("Global.main.0", "Global.main.11").
+binaryOp("Global.main.7", "GreaterThan", "Global.main.10", "Global.main.11")
+comparison("Global.main.7", "x", "GreaterThan", "Global.main.11")
+edge("Global.main.6", "Global.main.7").
+binaryOp("Global.main.7", "GreaterThan", "Global.main.10", "Global.main.11")
+edge("Global.main.7", "Global.main.10").
+use("x", "Global.main.10").
+edge("Global.main.10", "Global.main.11").
+constantValue("Global.main.11", "40")
+edge("Global.main.7", "Global.main.8").
+node("Global.main.12", "BinaryExpression", 13, 12, 13, 18).
+contains("Global.main.0", "Global.main.12").
+edge("Global.main.8", "Global.main.12").
+node("Global.main.13", "IdentifierExpression", 13, 12, 13, 13).
+contains("Global.main.0", "Global.main.13").
+edge("Global.main.12", "Global.main.13").
+def("y", "Global.main.12").
+use("y", "Global.main.13").
+node("Global.main.14", "ConstantExpression", 13, 16, 13, 17).
+contains("Global.main.0", "Global.main.14").
+edge("Global.main.12", "Global.main.14").
+constantValue("Global.main.14", "1")
+node("Global.main.15", "ElseStatement", 14, 6, 17, 1).
+contains("Global.main.0", "Global.main.15").
+edge("Global.main.7", "Global.main.15").
+edge("Global.main.15", "Global.main.9").
+node("Global.main.16", "BinaryExpression", 15, 12, 15, 18).
+contains("Global.main.0", "Global.main.16").
+edge("Global.main.9", "Global.main.16").
+node("Global.main.17", "IdentifierExpression", 15, 12, 15, 13).
+contains("Global.main.0", "Global.main.17").
+edge("Global.main.16", "Global.main.17").
+def("z", "Global.main.16").
+use("z", "Global.main.17").
+node("Global.main.18", "ConstantExpression", 15, 16, 15, 17).
+contains("Global.main.0", "Global.main.18").
+edge("Global.main.16", "Global.main.18").
+constantValue("Global.main.18", "2")

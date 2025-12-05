@@ -1,0 +1,39 @@
+// ========================================
+// Structural Datalog Facts
+// Represents the static AST structure
+// Uses structured IDs for separate compilation
+// ========================================
+
+func("Global.getFortyTwo.0", "null", "getFortyTwo", "Object").
+block("Global.getFortyTwo.1", "Global.getFortyTwo.0").
+func("Global.main.0", "null", "main", "Object").
+block("Global.main.1", "Global.main.0").
+assignment("Global.main.2", "Global.main.1", "Assign").
+assignTarget("Global.main.3", "Global.main.2").
+identifier("Global.main.3", "Global.main.2", "x").
+assignValue("Global.main.4", "Global.main.2").
+methodCall("Global.main.4", "Global.main.2").
+callTarget("Global.main.5", "Global.main.4").
+identifier("Global.main.5", "Global.main.4", "getFortyTwo").
+ifStmt("Global.main.6", "Global.main.1").
+ifPredicate("Global.main.7", "Global.main.6").
+logical("Global.main.7", "Global.main.6", "GreaterThan").
+leftOperand("Global.main.8", "Global.main.7").
+identifier("Global.main.8", "Global.main.7", "x").
+rightOperand("Global.main.9", "Global.main.7").
+intLiteral("Global.main.9", "Global.main.7", 40).
+thenBranch("Global.main.10", "Global.main.6").
+block("Global.main.10", "Global.main.6").
+assignment("Global.main.11", "Global.main.10", "Assign").
+assignTarget("Global.main.12", "Global.main.11").
+identifier("Global.main.12", "Global.main.11", "y").
+assignValue("Global.main.13", "Global.main.11").
+intLiteral("Global.main.13", "Global.main.11", 1).
+elseStmt("Global.main.14", "Global.main.6").
+elseBranch("Global.main.15", "Global.main.14").
+block("Global.main.15", "Global.main.14").
+assignment("Global.main.16", "Global.main.15", "Assign").
+assignTarget("Global.main.17", "Global.main.16").
+identifier("Global.main.17", "Global.main.16", "z").
+assignValue("Global.main.18", "Global.main.16").
+intLiteral("Global.main.18", "Global.main.16", 2).

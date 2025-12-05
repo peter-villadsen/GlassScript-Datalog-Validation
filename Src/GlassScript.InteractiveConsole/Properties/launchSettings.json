@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "GlassScript.InteractiveConsole": {
+      "commandName": "Project",
+      "commandLineArgs": "--output \"C:\\Users\\pvillads\\OneDrive - Microsoft\\Desktop\\Reasoning\""
+    }
+  }
+}

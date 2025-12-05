@@ -192,3 +192,5 @@ ModelManifest.xml
 /Src/GlassScript.InteractiveConsole/.vs
 /Src/GlassScript.Tests/.vs
 /.vs
+/output
+/output_recursive

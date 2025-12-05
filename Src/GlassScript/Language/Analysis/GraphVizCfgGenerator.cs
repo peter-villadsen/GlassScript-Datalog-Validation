@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Text;
+using GraphVizNet;
 using GlassScript.Language.Syntax;
 
 namespace GlassScript.Language.Analysis
@@ -27,6 +30,29 @@ namespace GlassScript.Language.Analysis
             Visit(doc);
             _dot.AppendLine("}");
             return _dot.ToString();
+        }
+        
+        public bool GeneratePng(SourceDocument doc, string outputPath, bool includeSourceText = true)
+        {
+            try
+            {
+                // Generate the DOT content
+                var dotContent = Generate(doc, includeSourceText);
+                
+                // Use GraphVizNet to render to PNG without requiring GraphViz installation
+                var graphViz = new GraphViz();
+                var image = graphViz.LayoutAndRenderDotGraph(dotContent, "png");
+                
+                File.WriteAllBytes(outputPath, image);
+                
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Error generating PNG: {ex.Message}");
+                Console.Error.WriteLine($"Stack trace: {ex.StackTrace}");
+                return false;
+            }
         }
 
         private int Id(SyntaxNode node)
@@ -238,19 +264,22 @@ namespace GlassScript.Language.Analysis
         protected override void VisitIf(IfStatement statement)
         {
             // predicate -> if statement -> then/else branches
-            // VisitBlock handles edge to predicate
+            // VisitBlock handles edge to predicate from previous statement
             Id(statement);
+            
+            // Edge from if statement to predicate (must evaluate condition first)
+            Edge(statement, statement.Predicate, "eval-cond");
             Visit(statement.Predicate);
-            // Edge from predicate to if statement
-            Edge(statement.Predicate, statement, "evaluated");
+            
+            // Edge from predicate to branches
             if (statement.Body != null)
             {
-                Edge(statement, statement.Body, "then");
+                Edge(statement.Predicate, statement.Body, "then");
                 Visit(statement.Body);
             }
             if (statement.ElseStatement != null)
             {
-                Edge(statement, statement.ElseStatement.Body, "else");
+                Edge(statement.Predicate, statement.ElseStatement.Body, "else");
                 Visit(statement.ElseStatement.Body);
             }
         }
@@ -354,24 +383,215 @@ namespace GlassScript.Language.Analysis
         protected override void VisitContinue(ContinueStatement statement) { Id(statement); }
         protected override void VisitEmpty(EmptyStatement statement) { Id(statement); }
 
-        protected override void VisitVariable(VariableDeclaration variableDeclaration) { Id(variableDeclaration); if (variableDeclaration.Value!=null) Visit(variableDeclaration.Value); }
-        protected override void VisitIdentifier(IdentifierExpression expression) { Id(expression); }
-        protected override void VisitAssignment(BinaryExpression expression) { Id(expression); Visit(expression.Left); Visit(expression.Right); }
-        protected override void VisitArithmetic(BinaryExpression expression) { Id(expression); Visit(expression.Left); Visit(expression.Right); }
-        protected override void VisitBitwise(BinaryExpression expression) { Id(expression); Visit(expression.Left); Visit(expression.Right); }
-        protected override void VisitLogical(BinaryExpression expression) { Id(expression); Visit(expression.Left); Visit(expression.Right); }
-        protected override void VisitConstant(ConstantExpression expression) { Id(expression); }
-        protected override void VisitLambda(LambdaExpression expression) { Id(expression); if (expression.Body!=null) Visit(expression.Body); }
-        protected override void VisitMethodCall(MethodCallExpression expression) { Id(expression); Visit(expression.Reference); foreach (var a in expression.Arguments) Visit(a); }
-        protected override void VisitReference(ReferenceExpression expression) { Id(expression); foreach (var part in expression.References) Visit(part); }
-        protected override void VisitNew(NewExpression expression) { Id(expression); Visit(expression.Reference); foreach (var a in expression.Arguments) Visit(a); }
-        protected override void VisitClass(ClassDeclaration classDeclaration) { Id(classDeclaration); foreach (var m in classDeclaration.Methods) Visit(m); }
-        protected override void VisitConstructor(ConstructorDeclaration constructorDeclaration) { Id(constructorDeclaration); if (constructorDeclaration.Body!=null) { Edge(constructorDeclaration, constructorDeclaration.Body); Visit(constructorDeclaration.Body);} }
-        protected override void VisitArrayAccess(ArrayAccessExpression expression) { Id(expression); Visit(expression.Reference); foreach (var a in expression.Arguments) Visit(a); }
-        protected override void VisitField(FieldDeclaration fieldDeclaration) { Id(fieldDeclaration); if (fieldDeclaration.DefaultValue!=null) Visit(fieldDeclaration.DefaultValue); }
-        protected override void VisitParameter(ParameterDeclaration parameterDeclaration) { Id(parameterDeclaration); }
-        protected override void VisitProperty(PropertyDeclaration propertyDeclaration) { Id(propertyDeclaration); }
-        protected override void VisitUnary(UnaryExpression expression) { Id(expression); Visit(expression.Argument); }
+        protected override void VisitVariable(VariableDeclaration variableDeclaration) 
+        { 
+            Id(variableDeclaration); 
+            if (variableDeclaration.Value != null) 
+            {
+                Edge(variableDeclaration, variableDeclaration.Value);
+                Visit(variableDeclaration.Value); 
+            }
+        }
+        
+        protected override void VisitIdentifier(IdentifierExpression expression) 
+        { 
+            Id(expression); 
+        }
+        
+        protected override void VisitAssignment(BinaryExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Left != null)
+            {
+                Edge(expression, expression.Left);
+                Visit(expression.Left); 
+            }
+            if (expression.Right != null)
+            {
+                Edge(expression, expression.Right);
+                Visit(expression.Right);
+            }
+        }
+        
+        protected override void VisitArithmetic(BinaryExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Left != null)
+            {
+                Edge(expression, expression.Left);
+                Visit(expression.Left); 
+            }
+            if (expression.Right != null)
+            {
+                Edge(expression.Left, expression.Right);
+                Visit(expression.Right);
+            }
+        }
+        
+        protected override void VisitBitwise(BinaryExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Left != null)
+            {
+                Edge(expression, expression.Left);
+                Visit(expression.Left); 
+            }
+            if (expression.Right != null)
+            {
+                Edge(expression.Left, expression.Right);
+                Visit(expression.Right);
+            }
+        }
+        
+        protected override void VisitLogical(BinaryExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Left != null)
+            {
+                Edge(expression, expression.Left, "eval-left");
+                Visit(expression.Left); 
+            }
+            if (expression.Right != null)
+            {
+                // Short-circuit: right only evaluated conditionally
+                Edge(expression.Left, expression.Right, "short-circuit");
+                Visit(expression.Right);
+            }
+        }
+        protected override void VisitConstant(ConstantExpression expression) 
+        { 
+            Id(expression); 
+        }
+        
+        protected override void VisitLambda(LambdaExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Body != null) 
+            {
+                Edge(expression, expression.Body);
+                Visit(expression.Body); 
+            }
+        }
+        
+        protected override void VisitMethodCall(MethodCallExpression expression) 
+        { 
+            Id(expression); 
+            
+            // Model evaluation order: method_call -> reference -> arg1 -> arg2 -> ...
+            Edge(expression, expression.Reference, "call");
+            Visit(expression.Reference); 
+            
+            // Arguments evaluated left-to-right
+            SyntaxNode? prev = expression.Reference;
+            foreach (var arg in expression.Arguments) 
+            {
+                if (prev != null)
+                {
+                    Edge(prev, arg, "arg");
+                }
+                Visit(arg);
+                prev = arg;
+            }
+        }
+        
+        protected override void VisitReference(ReferenceExpression expression) 
+        { 
+            Id(expression); 
+            foreach (var part in expression.References) 
+            {
+                Visit(part); 
+            }
+        }
+        
+        protected override void VisitNew(NewExpression expression) 
+        { 
+            Id(expression); 
+            
+            // Model evaluation order: new -> type_reference -> arg1 -> arg2 -> ...
+            Edge(expression, expression.Reference, "new");
+            Visit(expression.Reference); 
+            
+            // Constructor arguments evaluated left-to-right
+            SyntaxNode? prev = expression.Reference;
+            foreach (var arg in expression.Arguments) 
+            {
+                if (prev != null)
+                {
+                    Edge(prev, arg, "arg");
+                }
+                Visit(arg);
+                prev = arg;
+            }
+        }
+        protected override void VisitClass(ClassDeclaration classDeclaration) 
+        { 
+            Id(classDeclaration); 
+            foreach (var m in classDeclaration.Methods) 
+            {
+                Visit(m); 
+            }
+        }
+        
+        protected override void VisitConstructor(ConstructorDeclaration constructorDeclaration) 
+        { 
+            Id(constructorDeclaration); 
+            if (constructorDeclaration.Body != null) 
+            { 
+                Edge(constructorDeclaration, constructorDeclaration.Body); 
+                Visit(constructorDeclaration.Body);
+            } 
+        }
+        
+        protected override void VisitArrayAccess(ArrayAccessExpression expression) 
+        { 
+            Id(expression); 
+            
+            // Model evaluation order: array_access -> reference -> index1 -> index2 -> ...
+            Edge(expression, expression.Reference, "array");
+            Visit(expression.Reference); 
+            
+            // Indices evaluated left-to-right
+            SyntaxNode? prev = expression.Reference;
+            foreach (var arg in expression.Arguments) 
+            {
+                if (prev != null)
+                {
+                    Edge(prev, arg, "index");
+                }
+                Visit(arg);
+                prev = arg;
+            }
+        }
+        
+        protected override void VisitField(FieldDeclaration fieldDeclaration) 
+        { 
+            Id(fieldDeclaration); 
+            if (fieldDeclaration.DefaultValue != null) 
+            {
+                Edge(fieldDeclaration, fieldDeclaration.DefaultValue);
+                Visit(fieldDeclaration.DefaultValue); 
+            }
+        }
+        
+        protected override void VisitParameter(ParameterDeclaration parameterDeclaration) 
+        { 
+            Id(parameterDeclaration); 
+        }
+        
+        protected override void VisitProperty(PropertyDeclaration propertyDeclaration) 
+        { 
+            Id(propertyDeclaration); 
+        }
+        
+        protected override void VisitUnary(UnaryExpression expression) 
+        { 
+            Id(expression); 
+            if (expression.Argument != null)
+            {
+                Edge(expression, expression.Argument);
+                Visit(expression.Argument); 
+            }
+        }
 
         // Simple wrapper to represent synthetic entry/exit nodes with a SyntaxNode-like shape
         private sealed class SyntheticNode : SyntaxNode

@@ -28,6 +28,7 @@ namespace GlassScript.Language.Analysis
         // Context for generating structured IDs
         private string _currentClass = "Global";
         private string _currentMethod = "";
+        private string _currentFunctionId = "";  // Track current function ID for containment
         private int _localCounter = 0;
         
         // Track lambda counter for synthetic names
@@ -80,6 +81,15 @@ namespace GlassScript.Language.Analysis
             _ids[node] = id;
             var s = node.Span.Start; var e = node.Span.End;
             Append($"node(\"{id}\", \"{node.Kind}\", {s.Line}, {s.Column}, {e.Line}, {e.Column}).\n");
+            
+            // Emit containment fact for non-function nodes
+            if (!string.IsNullOrEmpty(_currentFunctionId) && 
+                !(node is MethodDeclaration) && 
+                !(node is ConstructorDeclaration))
+            {
+                Append($"contains(\"{_currentFunctionId}\", \"{id}\").\n");
+            }
+            
             return id;
         }
 
@@ -171,6 +181,33 @@ namespace GlassScript.Language.Analysis
         protected override void VisitIf(IfStatement statement)
         {
             var ifId = Id(statement);
+            var predId = Id(statement.Predicate);
+            
+            // Track if condition for branch analysis
+            Append($"ifCondition(\"{ifId}\", \"{predId}\")\n");
+            
+            // Track which block is then vs else
+            if (statement.Body != null)
+            {
+                Append($"thenBranch(\"{ifId}\", \"{Id(statement.Body)}\")\n");
+            }
+            if (statement.ElseStatement?.Body != null)
+            {
+                Append($"elseBranch(\"{ifId}\", \"{Id(statement.ElseStatement.Body)}\")\n");
+            }
+            
+            // Track comparison in condition if it's a binary expression
+            if (statement.Predicate is BinaryExpression binExpr && 
+                (binExpr.Operator == BinaryOperator.Equal ||
+                 binExpr.Operator == BinaryOperator.NotEqual ||
+                 binExpr.Operator == BinaryOperator.LessThan ||
+                 binExpr.Operator == BinaryOperator.GreaterThan ||
+                 binExpr.Operator == BinaryOperator.LessThanOrEqual ||
+                 binExpr.Operator == BinaryOperator.GreaterThanOrEqual))
+            {
+                TrackComparison(binExpr);
+            }
+            
             // condition
             Edge(statement, statement.Predicate);
             Visit(statement.Predicate);
@@ -202,6 +239,23 @@ namespace GlassScript.Language.Analysis
         protected override void VisitWhile(WhileStatement statement)
         {
             var wId = Id(statement);
+            var predId = Id(statement.Predicate);
+            
+            // Track while condition for constant folding and dead loop detection
+            Append($"loopCondition(\"{wId}\", \"{predId}\")\n");
+            
+            // Track comparison in condition if it's a binary expression
+            if (statement.Predicate is BinaryExpression binExpr && 
+                (binExpr.Operator == BinaryOperator.Equal ||
+                 binExpr.Operator == BinaryOperator.NotEqual ||
+                 binExpr.Operator == BinaryOperator.LessThan ||
+                 binExpr.Operator == BinaryOperator.GreaterThan ||
+                 binExpr.Operator == BinaryOperator.LessThanOrEqual ||
+                 binExpr.Operator == BinaryOperator.GreaterThanOrEqual))
+            {
+                TrackComparison(binExpr);
+            }
+            
             // condition
             Edge(statement, statement.Predicate);
             Visit(statement.Predicate);
@@ -223,21 +277,42 @@ namespace GlassScript.Language.Analysis
         protected override void VisitFor(ForStatement statement)
         {
             var fId = Id(statement);
+            
             if (statement.Initialization != null)
             {
                 Edge(statement, statement.Initialization);
                 Visit(statement.Initialization);
             }
+            
             if (statement.Condition != null)
             {
+                var condId = Id(statement.Condition);
+                
+                // Track for-loop condition for constant folding
+                Append($"loopCondition(\"{fId}\", \"{condId}\")\n");
+                
+                // Track comparison in condition if it's a binary expression
+                if (statement.Condition is BinaryExpression binExpr && 
+                    (binExpr.Operator == BinaryOperator.Equal ||
+                     binExpr.Operator == BinaryOperator.NotEqual ||
+                     binExpr.Operator == BinaryOperator.LessThan ||
+                     binExpr.Operator == BinaryOperator.GreaterThan ||
+                     binExpr.Operator == BinaryOperator.LessThanOrEqual ||
+                     binExpr.Operator == BinaryOperator.GreaterThanOrEqual))
+                {
+                    TrackComparison(binExpr);
+                }
+                
                 Edge(statement, statement.Condition);
                 Visit(statement.Condition);
             }
+            
             if (statement.Body != null)
             {
                 Edge(statement, statement.Body);
                 Visit(statement.Body);
             }
+            
             if (statement.Increment != null)
             {
                 Edge(statement, statement.Increment);
@@ -275,12 +350,14 @@ namespace GlassScript.Language.Analysis
             var prevMethod = _currentMethod;
             var prevCounter = _localCounter;
             var prevLambdaCounter = _lambdaCounter;
+            var prevFunctionId = _currentFunctionId;
             
             _currentMethod = methodDeclaration.Name;
             _localCounter = 0;
             _lambdaCounter = 0;
             
             var mid = Id(methodDeclaration);
+            _currentFunctionId = mid;  // Track current function for containment
             
             // Emit function fact
             Append($"function(\"{mid}\", \"{_currentClass}\", \"{methodDeclaration.Name}\").\n");
@@ -299,6 +376,7 @@ namespace GlassScript.Language.Analysis
             _currentMethod = prevMethod;
             _localCounter = prevCounter;
             _lambdaCounter = prevLambdaCounter;
+            _currentFunctionId = prevFunctionId;
         }
 
         // Note: Return statements are handled in VisitBlock for fact emission.
@@ -325,10 +403,72 @@ namespace GlassScript.Language.Analysis
         }
 
         // Binary is dispatched by SourceVisitor via VisitArithmetic/VisitAssignment/VisitLogical/VisitBitwise.
+        
+        // Track comparison operations for value analysis
+        protected void TrackComparison(BinaryExpression expression)
+        {
+            var exprId = Id(expression);
+            var op = expression.Operator;
+            
+            // Track all comparisons as binary ops for constant folding
+            var leftId = Id(expression.Left);
+            var rightId = expression.Right != null ? Id(expression.Right) : "null";
+            Append($"binaryOp(\"{exprId}\", \"{op}\", \"{leftId}\", \"{rightId}\")\n");
+            
+            // Track comparisons with constants (e.g., a > 0, ptr == null)
+            if (expression.Left is IdentifierExpression leftVar && expression.Right is ConstantExpression rightConst)
+            {
+                var varName = leftVar.Identifier;
+                var constId = Id(rightConst);
+                
+                // Format: comparison(exprId, var, operator, constantNode)
+                Append($"comparison(\"{exprId}\", \"{varName}\", \"{op}\", \"{constId}\")\n");
+            }
+            else if (expression.Left is ConstantExpression leftConst && expression.Right is IdentifierExpression rightVar)
+            {
+                var varName = rightVar.Identifier;
+                var constId = Id(leftConst);
+                
+                // Flip operator for reversed comparison (0 < a becomes a > 0)
+                var flippedOp = FlipComparisonOperator(op);
+                Append($"comparison(\"{exprId}\", \"{varName}\", \"{flippedOp}\", \"{constId}\")\n");
+            }
+        }
+        
+        private BinaryOperator FlipComparisonOperator(BinaryOperator op)
+        {
+            return op switch
+            {
+                BinaryOperator.LessThan => BinaryOperator.GreaterThan,
+                BinaryOperator.GreaterThan => BinaryOperator.LessThan,
+                BinaryOperator.LessThanOrEqual => BinaryOperator.GreaterThanOrEqual,
+                BinaryOperator.GreaterThanOrEqual => BinaryOperator.LessThanOrEqual,
+                _ => op // Equal, NotEqual don't need flipping
+            };
+        }
 
         protected override void VisitConstant(ConstantExpression expression)
         {
-            Id(expression); // record node
+            var id = Id(expression);
+            
+            // Track constant values for analysis
+            if (expression.Value != null)
+            {
+                var value = expression.Value.ToString() ?? "";
+                Append($"constantValue(\"{id}\", \"{value}\")\n");
+                
+                // Special tracking for zero (division safety)
+                if (value == "0")
+                {
+                    Append($"constantZero(\"{id}\")\n");
+                }
+                
+                // Special tracking for null (dereference safety)
+                if (value.ToLower() == "null")
+                {
+                    Append($"constantNull(\"{id}\")\n");
+                }
+            }
         }
 
         protected override void VisitLambda(LambdaExpression expression)
@@ -366,6 +506,16 @@ namespace GlassScript.Language.Analysis
                 Append($"call(\"{id}\", \"{targetName}\").\n");
             }
             
+            // Track dereference for null pointer analysis (obj.method() calls)
+            if (expression.Reference is ReferenceExpression refExpr)
+            {
+                var firstRef = refExpr.References.FirstOrDefault();
+                if (firstRef is IdentifierExpression baseId)
+                {
+                    Append($"dereference(\"{id}\", \"{baseId.Identifier}\")\n");
+                }
+            }
+            
             // Model evaluation order: method_call -> reference -> arg1 -> arg2 -> ... -> argN
             Edge(expression, expression.Reference);
             Visit(expression.Reference);
@@ -382,7 +532,16 @@ namespace GlassScript.Language.Analysis
 
         protected override void VisitReference(ReferenceExpression expression)
         {
-            Id(expression);
+            var id = Id(expression);
+            
+            // Track dereference for null pointer analysis  
+            // If we have obj.field or obj.method, we're dereferencing obj
+            var firstRef = expression.References.FirstOrDefault();
+            if (firstRef is IdentifierExpression baseId)
+            {
+                Append($"dereference(\"{id}\", \"{baseId.Identifier}\")\n");
+            }
+            
             foreach (var part in expression.References)
             {
                 Visit(part);
@@ -427,6 +586,19 @@ namespace GlassScript.Language.Analysis
         {
             var exprId = Id(expression);
             
+            // Track division operations for divide-by-zero analysis
+            if (expression.Operator == BinaryOperator.Div || expression.Operator == BinaryOperator.Mod)
+            {
+                var leftId = Id(expression.Left);
+                var rightId = expression.Right != null ? Id(expression.Right) : "null";
+                Append($"division(\"{exprId}\", \"{leftId}\", \"{rightId}\")\n");
+            }
+            
+            // Track all arithmetic operations for constant folding
+            var leftId2 = Id(expression.Left);
+            var rightId2 = expression.Right != null ? Id(expression.Right) : "null";
+            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId2}\", \"{rightId2}\")\n");
+            
             // Model left-to-right evaluation: expression -> left -> right
             Edge(expression, expression.Left);
             Visit(expression.Left);
@@ -459,6 +631,11 @@ namespace GlassScript.Language.Analysis
         protected override void VisitBitwise(BinaryExpression expression)
         {
             var exprId = Id(expression);
+            
+            // Track bitwise operations for constant folding
+            var leftId = Id(expression.Left);
+            var rightId = expression.Right != null ? Id(expression.Right) : "null";
+            Append($"binaryOp(\"{exprId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\")\n");
             
             // Model left-to-right evaluation: expression -> left -> right
             Edge(expression, expression.Left);
@@ -493,12 +670,14 @@ namespace GlassScript.Language.Analysis
             var prevMethod = _currentMethod;
             var prevCounter = _localCounter;
             var prevLambdaCounter = _lambdaCounter;
+            var prevFunctionId = _currentFunctionId;
             
             _currentMethod = constructorDeclaration.Name;
             _localCounter = 0;
             _lambdaCounter = 0;
             
             var cid = Id(constructorDeclaration);
+            _currentFunctionId = cid;  // Track current function for containment
             
             // Emit function fact for constructor
             Append($"function(\"{cid}\", \"{_currentClass}\", \"{constructorDeclaration.Name}\").\n");
@@ -517,6 +696,7 @@ namespace GlassScript.Language.Analysis
             _currentMethod = prevMethod;
             _localCounter = prevCounter;
             _lambdaCounter = prevLambdaCounter;
+            _currentFunctionId = prevFunctionId;
         }
 
         protected override void VisitField(FieldDeclaration fieldDeclaration)
@@ -528,6 +708,11 @@ namespace GlassScript.Language.Analysis
         protected override void VisitLogical(BinaryExpression expression)
         {
             var logicalId = Id(expression);
+            
+            // Track logical operations for constant folding
+            var leftId = Id(expression.Left);
+            var rightId = expression.Right != null ? Id(expression.Right) : "null";
+            Append($"binaryOp(\"{logicalId}\", \"{expression.Operator}\", \"{leftId}\", \"{rightId}\")\n");
             
             // Model short-circuit evaluation:
             // For && (LogicalAnd): evaluate left first
