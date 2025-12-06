@@ -194,3 +194,7 @@ ModelManifest.xml
 /.vs
 /output
 /output_recursive
+
+# GraphViz native binaries (from GraphVizNet NuGet package)
+graphviz/
+**/graphviz/

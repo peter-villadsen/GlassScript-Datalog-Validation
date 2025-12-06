@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GlassScript\GlassScript.csproj" />
+    <ProjectReference Include="..\GlassScript.Visualization\GraphViz.Visualization.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,8 +1,5 @@
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Text;
-using GraphVizNet;
 using GlassScript.Language.Syntax;
 
 namespace GlassScript.Language.Analysis
@@ -30,29 +27,6 @@ namespace GlassScript.Language.Analysis
             Visit(doc);
             _dot.AppendLine("}");
             return _dot.ToString();
-        }
-        
-        public bool GeneratePng(SourceDocument doc, string outputPath, bool includeSourceText = true)
-        {
-            try
-            {
-                // Generate the DOT content
-                var dotContent = Generate(doc, includeSourceText);
-                
-                // Use GraphVizNet to render to PNG without requiring GraphViz installation
-                var graphViz = new GraphViz();
-                var image = graphViz.LayoutAndRenderDotGraph(dotContent, "png");
-                
-                File.WriteAllBytes(outputPath, image);
-                
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"Error generating PNG: {ex.Message}");
-                Console.Error.WriteLine($"Stack trace: {ex.StackTrace}");
-                return false;
-            }
         }
 
         private int Id(SyntaxNode node)

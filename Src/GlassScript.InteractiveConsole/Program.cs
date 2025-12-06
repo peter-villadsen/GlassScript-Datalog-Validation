@@ -9,6 +9,7 @@ using GlassScript.Language.Lexer;
 using GlassScript.Language.Parser;
 using GlassScript.Language.Syntax;
 using GlassScript.Language.Analysis;
+using GlassScript.Visualization;
 
 namespace GlassScript.InteractiveConsole
 {
@@ -254,7 +255,8 @@ namespace GlassScript.InteractiveConsole
             
             // Always generate PNG from DOT
             string pngFile = Path.Combine(outputDir, baseName + ".CFG.PNG");
-            if (dotGen.GeneratePng(ast, pngFile))
+            var renderer = new GraphVizRenderer();
+            if (renderer.GeneratePng(ast, pngFile))
             {
                 Console.WriteLine($"  Generated CFG diagram: {pngFile}");
             }
@@ -468,7 +470,8 @@ namespace GlassScript.InteractiveConsole
                         
                         // Generate PNG from DOT
                         string pngFile = Path.Combine(currentDir, baseName + ".CFG.PNG");
-                        if (dotGen.GeneratePng(ast, pngFile))
+                        var renderer = new GraphVizRenderer();
+                        if (renderer.GeneratePng(ast, pngFile))
                         {
                             Console.WriteLine($"PNG diagram written to: {pngFile}");
                         }

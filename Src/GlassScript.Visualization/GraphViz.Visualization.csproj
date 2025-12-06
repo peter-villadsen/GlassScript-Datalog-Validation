@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+		<RootNamespace>GlassScript.Visualization</RootNamespace>
+		<AssemblyName>GlassScript.Visualization</AssemblyName>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\GlassScript\GlassScript.csproj" />
+		<ProjectReference Include="..\GraphViz.Rendering\GraphViz.Rendering.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -17,8 +17,4 @@
 		</Content>
 	</ItemGroup>
 
-	<ItemGroup>
-	  <PackageReference Include="GraphVizNet" Version="1.0.3" />
-	</ItemGroup>
-
 </Project>

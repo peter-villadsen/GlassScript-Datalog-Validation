@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+		<RootNamespace>GlassScript.Visitors.Analysis</RootNamespace>
+		<AssemblyName>GlassScript.Visitors.Analysis</AssemblyName>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\GlassScript\GlassScript.csproj" />
+	</ItemGroup>
+
+</Project>
